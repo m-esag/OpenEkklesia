@@ -1,6 +1,7 @@
 #include "planningwidget.h"
 #include "apptranslator.h"
 #include "../../common/tableutil.h"
+#include "../../common/emptystateoverlay.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QGridLayout>
@@ -262,6 +263,8 @@ void PlanningWidget::setupRoadmapTab(QTabWidget* tabs) {
     // Roadmap Table (preserves planningRoadmapTable object name for tests)
     m_roadmapTable = new QTableWidget(tab);
     m_roadmapTable->setObjectName("planningRoadmapTable");
+    new EmptyStateOverlay(m_roadmapTable, "No initiatives on the roadmap",
+        "Use '+ Add Initiative / Task' to plan your ministry work.");
     m_roadmapTable->setAlternatingRowColors(true);
     m_roadmapTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_roadmapTable->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -398,6 +401,8 @@ void PlanningWidget::setupEventsTab(QTabWidget* tabs) {
     lay->addLayout(bar);
 
     m_eventsTable = new QTableWidget(tab);
+    new EmptyStateOverlay(m_eventsTable, "No church events yet",
+        "Use 'Add Church Event' to schedule your first event.");
     m_eventsTable->setObjectName("planningEventsTable");
     m_eventsTable->setColumnCount(9);
     m_eventsTable->setHorizontalHeaderLabels({"Date & Time", "Event Title", "Type", "Host Ministry", "Coordinator", "Facility / Room", "Attendance", "Budget", "Status"});

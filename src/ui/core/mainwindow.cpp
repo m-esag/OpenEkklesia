@@ -46,6 +46,7 @@
 #include <QPushButton>
 #include <QHeaderView>
 #include <QScrollArea>
+#include "emptystateoverlay.h"
 #include <QGraphicsOpacityEffect>
 #include <QEasingCurve>
 #include <QSqlQuery>
@@ -1080,6 +1081,8 @@ void MainWindow::populatePages() {
 
     // Left Panel: Group Tree List (drag & drop to reparent)
     m_groupsTreeWidget = new GroupsTreeWidget(this);
+    new EmptyStateOverlay(m_groupsTreeWidget, "No groups yet",
+        "Click '+ Add Group' to create your first ministry or serving team.");
     m_groupsTreeWidget->setHeaderLabels({"Name", "Category", "Schedule & Location", "Parent Group", "Members", "Status"});
     m_groupsTreeWidget->setAlternatingRowColors(true);
     m_groupsTreeWidget->setAnimated(true);

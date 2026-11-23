@@ -16,6 +16,7 @@
 #include <QHeaderView>
 #include <QSplitter>
 #include "../../common/flowlayout.h"
+#include "../../common/emptystateoverlay.h"
 #include <QFileDialog>
 #include <QMessageBox>
 #include <QPdfWriter>
@@ -432,6 +433,8 @@ void PeopleWidget::setupUI() {
     connect(m_statusFilterGroup, &QButtonGroup::idClicked, this, &PeopleWidget::onStatusFilterChanged);
 
     m_peopleTable = new QTableView(this);
+    new EmptyStateOverlay(m_peopleTable, "No members yet",
+        "Add Person (Ctrl+N) or Import CSV to build the roster.");
     m_peopleTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_peopleTable->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_peopleTable->verticalHeader()->setVisible(false);

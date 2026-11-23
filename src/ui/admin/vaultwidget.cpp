@@ -16,6 +16,7 @@
 #include <QFormLayout>
 #include <QLabel>
 #include <QFileDialog>
+#include "../../common/emptystateoverlay.h"
 #include <QMessageBox>
 #include <QDesktopServices>
 #include <QUrl>
@@ -149,6 +150,8 @@ void VaultWidget::setupUI() {
     m_tableView = new QTableView(this);
     m_queryModel = new QSqlQueryModel(this);
     m_tableView->setModel(m_queryModel);
+    new EmptyStateOverlay(m_tableView, "No documents in the vault",
+        "Upload a document to link it to people, groups, or board meetings.");
     m_tableView->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     m_tableView->setAlternatingRowColors(true);
     m_tableView->setSelectionBehavior(QAbstractItemView::SelectRows);

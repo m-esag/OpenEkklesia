@@ -2,6 +2,7 @@
 #include "../database/databasemanager.h"
 #include "../core/iconmanager.h"
 #include "../core/thememanager.h"
+#include "../common/emptystateoverlay.h"
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QFormLayout>
@@ -51,6 +52,8 @@ void InventoryWidget::setupUI() {
 
     m_treeView = new QTreeView(this);
     m_treeModel = new QStandardItemModel(this);
+    new EmptyStateOverlay(m_treeView, "No assets yet",
+        "Add your first asset to start tracking checkouts and custody.");
     m_treeModel->setHorizontalHeaderLabels({"Asset Location / Item"});
     m_treeView->setModel(m_treeModel);
     m_treeView->setHeaderHidden(true);

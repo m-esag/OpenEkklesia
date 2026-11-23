@@ -1,6 +1,7 @@
 #include "facilitieswidget.h"
 #include "apptranslator.h"
 #include <QVBoxLayout>
+#include "../../common/emptystateoverlay.h"
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QFormLayout>
@@ -86,6 +87,8 @@ void FacilitiesWidget::setupUI() {
 
     // Table
     m_table = new QTableView(this);
+    new EmptyStateOverlay(m_table, "No facilities yet",
+        "Add rooms and spaces to enable reservations.");
     m_model = new QSqlQueryModel(this);
     m_table->setModel(m_model);
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);

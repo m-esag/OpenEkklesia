@@ -378,6 +378,8 @@ private:
 
     QSplitter* m_splitter;
     GraphCanvasView* m_canvasView;
+    QLabel* m_canvasEmptyLabel = nullptr;
+    void updateCanvasEmptyState();
     QGraphicsScene* m_scene;
     QTimer* m_timer;
     QList<NodeItem*> m_nodes;

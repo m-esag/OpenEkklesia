@@ -7,6 +7,7 @@
 #include "../core/thememanager.h"
 #include "../core/iconmanager.h"
 #include <QVBoxLayout>
+#include "../../common/emptystateoverlay.h"
 #include <QHBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -105,6 +106,8 @@ void ShepherdWidget::setupUI() {
     queueLay->addWidget(queueHint);
 
     m_queueTable = new QTableWidget(tabQueue);
+    new EmptyStateOverlay(m_queueTable, "No follow-ups in the queue",
+        "Log care entries or schedule visits to populate the pastoral queue.");
     m_queueTable->setColumnCount(5);
     m_queueTable->setHorizontalHeaderLabels({"Due", "Member", "Type", "Notes / Outcome", "Overdue"});
     m_queueTable->horizontalHeader()->setSectionResizeMode(3, QHeaderView::Stretch);

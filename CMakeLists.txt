@@ -94,6 +94,8 @@ set(OE_APP_SOURCES
     src/common/apptranslator.cpp
     src/common/appcurrency.h
     src/common/flowlayout.h
+    src/common/emptystateoverlay.h
+    src/common/emptystateoverlay.cpp
     src/common/flowlayout.cpp
 
     # Database Module

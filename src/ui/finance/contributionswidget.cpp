@@ -3,6 +3,7 @@
 #include "../database/databasemanager.h"
 #include "../common/appcurrency.h"
 #include "../common/churchprofile.h"
+#include "../common/emptystateoverlay.h"
 #include "../common/givingstatementgenerator.h"
 #include "thememanager.h"
 #include "../core/iconmanager.h"
@@ -323,6 +324,8 @@ void ContributionsWidget::setupUI() {
 
     // Create batches list widget BEFORE wireup
     m_batchesList = new QListWidget(drawerCard);
+    new EmptyStateOverlay(m_batchesList, "No giving batches yet",
+        "Create a batch to start recording offerings.");
     m_batchesList->setStyleSheet("QListWidget { border: none; background: transparent; }"
                                  "QListWidget::item { padding: 8px 10px; border-radius: 6px; margin-bottom: 4px; border: 1px solid palette(mid); }"
                                  "QListWidget::item:selected { background-color: palette(highlight); color: palette(highlightedText); font-weight: bold; }"

@@ -4,6 +4,7 @@
 #include "synergyengine.h"
 #include "ministryarchetypes.h"
 #include "../../common/flowlayout.h"
+#include "../../common/emptystateoverlay.h"
 #include "../database/databasemanager.h"
 #include "matchdialog.h"
 #include <QApplication>
@@ -1131,6 +1132,20 @@ void GraphWidget::setupUI() {
     m_canvasView->setGraphWidget(this);
     m_canvasView->setFocusPolicy(Qt::StrongFocus); // arrow-key navigation
     leftLayout->addWidget(m_canvasView, 1);
+
+    // Canvas empty state (graph is model-less, so the overlay is toggled
+    // manually from updateCanvasEmptyState()).
+    m_canvasEmptyLabel = new QLabel(m_canvasView->viewport());
+    m_canvasEmptyLabel->setText(
+        "<div style='font-size: 15px; font-weight: bold;'>No connections to draw yet</div>"
+        "<div style='font-size: 12px; margin-top: 6px;'>People and groups appear here as nodes "
+        "once they exist in the roster.</div>");
+    m_canvasEmptyLabel->setAlignment(Qt::AlignCenter);
+    m_canvasEmptyLabel->setWordWrap(true);
+    m_canvasEmptyLabel->setAttribute(Qt::WA_TransparentForMouseEvents);
+    m_canvasEmptyLabel->setStyleSheet("color: palette(text); background: transparent;");
+    m_canvasEmptyLabel->setGeometry(m_canvasView->viewport()->rect());
+    m_canvasEmptyLabel->show();
     m_splitter->addWidget(leftContainer);
 
     // Floating Zoom Bar Overlay on Canvas Bottom Right
@@ -2525,6 +2540,14 @@ void GraphWidget::onToggleLayoutMode() {
     }
 }
 
+void GraphWidget::updateCanvasEmptyState() {
+    if (m_canvasEmptyLabel) {
+        m_canvasEmptyLabel->setVisible(m_nodes.isEmpty());
+        m_canvasEmptyLabel->setGeometry(m_canvasView->viewport()->rect());
+        m_canvasEmptyLabel->raise();
+    }
+}
+
 void GraphWidget::loadGraph() {
     m_selectedNodeForDetails = nullptr;
     m_selectedEdgeForDetails = nullptr;
@@ -2582,6 +2605,7 @@ void GraphWidget::loadGraph() {
 
             m_scene->addItem(node);
             m_nodes.append(node);
+            updateCanvasEmptyState();
         }
     }
 
@@ -2600,6 +2624,7 @@ void GraphWidget::loadGraph() {
 
             m_scene->addItem(node);
             m_nodes.append(node);
+            updateCanvasEmptyState();
         }
     }
 
@@ -2635,6 +2660,7 @@ void GraphWidget::loadGraph() {
 
             m_scene->addItem(node);
             m_nodes.append(node);
+            updateCanvasEmptyState();
         }
     }
 
@@ -2775,6 +2801,7 @@ void GraphWidget::loadGraph() {
     m_loadedGeneration = DatabaseManager::dataGeneration();
     m_sinceLoad.restart();
     resumePhysics(); // fresh graph starts moving until it settles (auto-freeze)
+    updateCanvasEmptyState();
 }
 
 void GraphWidget::loadGraphIfDirty() {
