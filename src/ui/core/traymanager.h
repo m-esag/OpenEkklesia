@@ -68,6 +68,7 @@ private:
     bool loadConfig();
     void buildMenu();
     void notifyReminders(const QList<Reminder>& reminders);
+    void notifyDailyDigest(const QList<Reminder>& reminders);
 };
 
 #endif // TRAYMANAGER_H

@@ -48,6 +48,7 @@
 #include "../src/ui/people/givingsummaryservice.h"
 #include "../src/ui/people/pastoralhistoryservice.h"
 #include "../src/integrations/planningcenterclient.h"
+#include "../src/ui/core/traymanager.h"
 #include "../src/ui/core/mainwindow.h"
 #include "../src/ui/core/commandpalette.h"
 #include <QImage>
@@ -4780,6 +4781,354 @@ bool test_peopleConfirmDiscardEdits() {
     return true;
 }
 
+// --- Tray reminders ---------------------------------------------------------
+//
+// TrayManager::collectReminders() is static and public precisely so the
+// tray's queries can be exercised without a system tray, a MainWindow or a
+// toast (NOTES.md 6.3). The rows below live in an in-memory SQLite database
+// whose CREATE TABLE statements are re-run from the live test database, so
+// this test neither depends on nor disturbs whatever the suite left behind.
+
+QList<Reminder> trayOfType(const QList<Reminder>& reminders, const QString& type)
+{
+    QList<Reminder> matches;
+    for (const Reminder& reminder : reminders) {
+        if (reminder.type == type)
+            matches.append(reminder);
+    }
+    return matches;
+}
+
+// Re-runs the live database's own CREATE TABLE statements here, so the
+// queries under test are checked against the real schema rather than a
+// hand-copied one that could silently drift.
+bool trayCreateSchemaIn(const QSqlDatabase& target, const QSqlDatabase& live)
+{
+    static const char* kTables[] = {
+        "services", "ministry_events", "ministry_tasks",
+        "facility_reservations", "pastoral_activities", "people"
+    };
+    for (const char* table : kTables) {
+        QSqlQuery ddl(live);
+        ddl.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?");
+        ddl.addBindValue(QString::fromLatin1(table));
+        if (!ddl.exec() || !ddl.next()) {
+            std::cerr << "tray test: no schema for " << table << ": "
+                      << ddl.lastError().text().toStdString() << std::endl;
+            return false;
+        }
+        const QString createSql = ddl.value(0).toString();
+        if (createSql.isEmpty()) {
+            std::cerr << "tray test: empty CREATE statement for " << table << std::endl;
+            return false;
+        }
+        QSqlQuery create(target);
+        if (!create.exec(createSql)) {
+            std::cerr << "tray test: CREATE " << table << " failed: "
+                      << create.lastError().text().toStdString() << std::endl;
+            return false;
+        }
+    }
+    return true;
+}
+
+bool test_trayCollectReminders() {
+    // The five scope flags live in the process-wide settings store, which
+    // earlier tests may already have written to. Remember what was there,
+    // pin what this test needs, and put the originals back before returning.
+    const QStringList trayKeys = {
+        QStringLiteral("tray/services"),
+        QStringLiteral("tray/ministryEvents"),
+        QStringLiteral("tray/ministryTasks"),
+        QStringLiteral("tray/facilityReservations"),
+        QStringLiteral("tray/pastoralFollowUps")
+    };
+    AppSettings settings;
+    QStringList originalKeys;
+    QVariantList originalValues;
+    for (const QString& key : trayKeys) {
+        if (settings.contains(key)) {
+            originalKeys.append(key);
+            originalValues.append(settings.value(key));
+        }
+    }
+    auto restoreTraySettings = [&]() {
+        for (const QString& key : trayKeys) {
+            const int at = originalKeys.indexOf(key);
+            if (at >= 0)
+                settings.setValue(key, originalValues.at(at));
+            else
+                settings.remove(key);
+        }
+    };
+
+    settings.setValue("tray/services", true);
+    settings.setValue("tray/ministryEvents", true);
+    settings.setValue("tray/ministryTasks", true);
+    settings.setValue("tray/facilityReservations", true);
+    settings.remove("tray/pastoralFollowUps"); // privacy default is OFF, and unset
+
+    // A default-constructed handle and a never-opened connection both report
+    // nothing instead of crashing.
+    const QSqlDatabase invalidDb;
+    CHECK(TrayManager::collectReminders(invalidDb, settings).isEmpty());
+
+    const QString connName = QStringLiteral("oe_tray_reminders");
+    QSqlDatabase mine = QSqlDatabase::addDatabase("QSQLITE", connName);
+    mine.setDatabaseName(QStringLiteral(":memory:"));
+    CHECK(!mine.isOpen());
+    CHECK(TrayManager::collectReminders(mine, settings).isEmpty());
+
+    CHECK(mine.open());
+    if (!mine.isOpen() || !trayCreateSchemaIn(mine, db())) {
+        std::cerr << "tray test: could not prepare the in-memory database" << std::endl;
+        restoreTraySettings();
+        mine = QSqlDatabase();
+        QSqlDatabase::removeDatabase(connName);
+        return false;
+    }
+
+    const QDate today = QDate::currentDate();
+    const QString todayText = today.toString(Qt::ISODate);
+    const QTime soonRaw = QTime::currentTime().addSecs(3 * 3600); // due ~3h from now
+    const QString soonText = soonRaw.toString(QStringLiteral("HH:mm"));
+    // The database stores start_time as HH:mm, so the value read back has no
+    // seconds. Comparing against the untruncated clock time made this test pass
+    // only when the run happened to land on :00 seconds.
+    const QTime soon = QTime::fromString(soonText, QStringLiteral("HH:mm"));
+
+    // One service due today, with a leader: exactly one reminder, titled
+    // "Title (Leader)", due at the service's own start time.
+    int worshipId = 0;
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO services (date, title, leader, start_time) VALUES (?, ?, ?, ?)");
+        q.addBindValue(todayText);
+        q.addBindValue(QStringLiteral("Morning Worship"));
+        q.addBindValue(QStringLiteral("Rev. Ada Lovelace"));
+        q.addBindValue(soonText);
+        CHECK(q.exec());
+        worshipId = q.lastInsertId().toInt();
+    }
+    {
+        const QList<Reminder> first = TrayManager::collectReminders(mine, settings);
+        const QList<Reminder> services = trayOfType(first, "service");
+        CHECK_EQ(services.size(), 1);
+        if (services.size() == 1) {
+            CHECK_EQ(services.at(0).type.toStdString(), "service");
+            CHECK_EQ(services.at(0).recordId, worshipId);
+            CHECK_EQ(services.at(0).title.toStdString(), "Morning Worship (Rev. Ada Lovelace)");
+            CHECK(services.at(0).dueAt == QDateTime(today, soon, Qt::LocalTime));
+        }
+        CHECK_EQ(first.size(), 1); // nothing but the service yet
+    }
+
+    // The inclusive far edge of the today..today+7 window.
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO services (date, title, leader, start_time) "
+                  "VALUES (?, 'Horizon Service', '', '09:00')");
+        q.addBindValue(today.addDays(7).toString(Qt::ISODate));
+        CHECK(q.exec());
+    }
+    // One day past the window: must stay invisible.
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO services (date, title, leader, start_time) "
+                  "VALUES (?, 'Far Service', '', '09:00')");
+        q.addBindValue(today.addDays(8).toString(Qt::ISODate));
+        CHECK(q.exec());
+    }
+    // Blank title inside the window: skipped.
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO services (date, title, leader, start_time) "
+                  "VALUES (?, '', '', '11:00')");
+        q.addBindValue(today.addDays(1).toString(Qt::ISODate));
+        CHECK(q.exec());
+    }
+    // Unparsable start_time inside the window: skipped.
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO services (date, title, leader, start_time) "
+                  "VALUES (?, 'Noon Rally', '', 'half past noon')");
+        q.addBindValue(today.addDays(2).toString(Qt::ISODate));
+        CHECK(q.exec());
+    }
+
+    // A confirmed event two hours out is in scope; the cancelled one is not.
+    QString eventWhen;
+    {
+        const QDateTime eventAt = QDateTime::currentDateTime().addSecs(2 * 3600);
+        eventWhen = eventAt.toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO ministry_events (title, event_type, facility_name, "
+                  "start_datetime, end_datetime, status) "
+                  "VALUES ('Awana', 'Kids', 'Room 2', ?, ?, 'Confirmed')");
+        q.addBindValue(eventWhen);
+        q.addBindValue(eventAt.addSecs(90 * 60).toString(QStringLiteral("yyyy-MM-dd HH:mm")));
+        CHECK(q.exec());
+    }
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO ministry_events (title, event_type, facility_name, "
+                  "start_datetime, end_datetime, status) "
+                  "VALUES ('Cancelled Walk', 'Outreach', '', ?, ?, 'Cancelled')");
+        q.addBindValue(eventWhen);
+        q.addBindValue(eventWhen);
+        CHECK(q.exec());
+    }
+
+    // An incomplete task starting today is due at midnight; a completed one
+    // and one with no start date are not reminders at all.
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO ministry_tasks (team, title, owner, status, "
+                  "start_day, duration_days, start_date) "
+                  "VALUES ('Media', 'Run the livestream', 'Sam Okafor', "
+                  "'In-Progress', 1, 1, ?)");
+        q.addBindValue(todayText);
+        CHECK(q.exec());
+    }
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO ministry_tasks (team, title, owner, status, "
+                  "start_day, duration_days, start_date) "
+                  "VALUES ('Media', 'Finished Task', 'Sam Okafor', "
+                  "'Completed', 1, 1, ?)");
+        q.addBindValue(todayText);
+        CHECK(q.exec());
+    }
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO ministry_tasks (team, title, owner, status, "
+                  "start_day, duration_days, start_date) "
+                  "VALUES ('Media', 'Undated Task', 'Sam Okafor', "
+                  "'In-Progress', 1, 1, NULL)");
+        CHECK(q.exec());
+    }
+
+    // "Event - Facility", and the event name alone when there is no facility.
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO facility_reservations (facility_name, event_name, "
+                  "reservation_date, start_time, end_time, reserved_by) "
+                  "VALUES ('Fellowship Hall', 'Youth Night', ?, '18:30', '21:00', 'Sam Okafor')");
+        q.addBindValue(todayText);
+        CHECK(q.exec());
+    }
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO facility_reservations (facility_name, event_name, "
+                  "reservation_date, start_time, end_time, reserved_by) "
+                  "VALUES ('', 'Banquet', ?, '08:00', '10:00', 'Grace Adeyemi')");
+        q.addBindValue(todayText);
+        CHECK(q.exec());
+    }
+
+    // One person and two follow-ups: one still open, one already done.
+    int personId = 0;
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO people (household_id, first_name, last_name, membership_status) "
+                  "VALUES (NULL, 'Grace', 'Adeyemi', 'Member')");
+        CHECK(q.exec());
+        personId = q.lastInsertId().toInt();
+    }
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO pastoral_activities (person_id, activity_type, activity_date, "
+                  "follow_up_date, follow_up_done) VALUES (?, 'Visit', ?, ?, 0)");
+        q.addBindValue(personId);
+        q.addBindValue(todayText);
+        q.addBindValue(todayText);
+        CHECK(q.exec());
+    }
+    {
+        QSqlQuery q(mine);
+        q.prepare("INSERT INTO pastoral_activities (person_id, activity_type, activity_date, "
+                  "follow_up_date, follow_up_done) VALUES (?, 'Call', ?, ?, 1)");
+        q.addBindValue(personId);
+        q.addBindValue(todayText);
+        q.addBindValue(todayText);
+        CHECK(q.exec());
+    }
+
+    // Everything seeded, every scope on except the privacy-gated one.
+    const QList<Reminder> all = TrayManager::collectReminders(mine, settings);
+
+    const QList<Reminder> services = trayOfType(all, "service");
+    CHECK_EQ(services.size(), 2); // today's + the day-7 boundary, nothing else
+    if (services.size() == 2) {
+        CHECK_EQ(services.at(0).recordId, worshipId);
+        CHECK_EQ(services.at(0).title.toStdString(), "Morning Worship (Rev. Ada Lovelace)");
+        CHECK(services.at(0).dueAt == QDateTime(today, soon, Qt::LocalTime));
+        CHECK_EQ(services.at(1).title.toStdString(), "Horizon Service");
+        CHECK(services.at(1).dueAt == QDateTime(today.addDays(7), QTime(9, 0), Qt::LocalTime));
+    }
+
+    const QList<Reminder> events = trayOfType(all, "ministry_event");
+    CHECK_EQ(events.size(), 1); // the cancelled event is excluded
+    if (events.size() == 1) {
+        CHECK_EQ(events.at(0).title.toStdString(), "Awana [Kids] - Room 2");
+        CHECK(events.at(0).dueAt == QDateTime::fromString(eventWhen, Qt::ISODate));
+    }
+
+    const QList<Reminder> tasks = trayOfType(all, "ministry_task");
+    CHECK_EQ(tasks.size(), 1); // completed and undated tasks are excluded
+    if (tasks.size() == 1) {
+        CHECK_EQ(tasks.at(0).title.toStdString(), "Run the livestream (Sam Okafor)");
+        CHECK(tasks.at(0).dueAt == QDateTime(today, QTime(0, 0), Qt::LocalTime));
+    }
+
+    const QList<Reminder> reservations = trayOfType(all, "facility_reservation");
+    CHECK_EQ(reservations.size(), 2);
+    if (reservations.size() == 2) {
+        CHECK_EQ(reservations.at(0).title.toStdString(), "Banquet");
+        CHECK(reservations.at(0).dueAt == QDateTime(today, QTime(8, 0), Qt::LocalTime));
+        CHECK_EQ(reservations.at(1).title.toStdString(), "Youth Night - Fellowship Hall");
+        CHECK(reservations.at(1).dueAt == QDateTime(today, QTime(18, 30), Qt::LocalTime));
+    }
+
+    // Privacy default: with tray/pastoralFollowUps unset, no follow-up may
+    // appear even though an open one is sitting in the database.
+    CHECK_EQ(trayOfType(all, "pastoral_followup").size(), 0);
+    CHECK_EQ(all.size(), 6);
+
+    // Flag on: the open follow-up appears (the done one still does not).
+    settings.setValue("tray/pastoralFollowUps", true);
+    const QList<Reminder> withPastoral = TrayManager::collectReminders(mine, settings);
+    const QList<Reminder> pastoral = trayOfType(withPastoral, "pastoral_followup");
+    CHECK_EQ(pastoral.size(), 1);
+    if (pastoral.size() == 1) {
+        CHECK_EQ(pastoral.at(0).type.toStdString(), "pastoral_followup");
+        CHECK_EQ(pastoral.at(0).title.toStdString(), "Visit follow-up: Grace Adeyemi");
+        CHECK(pastoral.at(0).dueAt == QDateTime(today, QTime(0, 0), Qt::LocalTime));
+    }
+    CHECK_EQ(withPastoral.size(), 7);
+    settings.setValue("tray/pastoralFollowUps", false);
+
+    // Switching one scope off drops it and leaves the others alone.
+    settings.setValue("tray/services", false);
+    const QList<Reminder> noServices = TrayManager::collectReminders(mine, settings);
+    CHECK_EQ(trayOfType(noServices, "service").size(), 0);
+    CHECK_EQ(trayOfType(noServices, "ministry_event").size(), 1);
+    CHECK_EQ(trayOfType(noServices, "ministry_task").size(), 1);
+    CHECK_EQ(trayOfType(noServices, "facility_reservation").size(), 2);
+    CHECK_EQ(trayOfType(noServices, "pastoral_followup").size(), 0);
+    CHECK_EQ(noServices.size(), 4);
+    settings.setValue("tray/services", true);
+
+    // A connection that held all of that reports nothing once it is closed.
+    mine.close();
+    CHECK(!mine.isOpen());
+    CHECK(TrayManager::collectReminders(mine, settings).isEmpty());
+
+    restoreTraySettings();
+    mine = QSqlDatabase();
+    QSqlDatabase::removeDatabase(connName);
+    return true;
+}
 } // namespace
 
 int main(int argc, char** argv) {
@@ -4917,6 +5266,7 @@ int main(int argc, char** argv) {
         {"app_translator_fallback", test_appTranslatorFallback},
         {"es_dictionary_validity", test_esDictionaryValidity},
         {"setup_wizard_language_persists", test_setupWizardLanguagePersists},
+        {"tray_collect_reminders", test_trayCollectReminders},
     };
 
     // Optional debugging aid: OE_TEST_FILTER=name1,name2 runs only the named

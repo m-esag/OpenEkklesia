@@ -10,6 +10,7 @@
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QStringList>
 #include <QTime>
 #include <QVariant>
 #include <QSystemTrayIcon>
@@ -75,6 +76,10 @@ void TrayManager::buildMenu() {
     m_menu = new QMenu();
     m_show = m_menu->addAction("Show OpenEkklesia");
     connect(m_show, &QAction::triggered, this, &TrayManager::showMainWindow);
+
+    m_menu->addSeparator();
+    m_upcomingMenu = m_menu->addMenu("Coming up");
+    rebuildUpcomingMenu();
 
     m_menu->addSeparator();
     m_refresh = m_menu->addAction("Refresh Reminders");
@@ -260,14 +265,20 @@ void TrayManager::refreshReminders() {
         return;
     if (!loadConfig())
         return;
-    if (!m_enabled)
-        return;
 
+    // The "Coming up" list is informational, so it stays accurate even while
+    // reminder notifications are switched off. Only the toasts below honour
+    // the enabled flag.
     const QList<Reminder> reminders =
         collectReminders(DatabaseManager::instance().database(), AppSettings());
     m_lastReminders = reminders;
     rebuildUpcomingMenu();
+
+    if (!m_enabled)
+        return;
+
     notifyReminders(reminders);
+    notifyDailyDigest(reminders);
 }
 
 void TrayManager::notifyReminders(const QList<Reminder>& reminders) {
@@ -321,16 +332,116 @@ void TrayManager::notifyReminders(const QList<Reminder>& reminders) {
                         QSystemTrayIcon::Information, 5000);
 }
 
+// One digest toast a day covering today and tomorrow.
+//
+// notifyReminders() only fires inside a narrow window around a due time, so
+// anything added after that window closed was never mentioned at all. The
+// digest is the safety net. It is keyed on the local date (stored as seconds
+// since the epoch, so there is no ISO string to misparse) and fires on the
+// first refresh of a new day, but never before 06:00 and never within three
+// hours of the previous one, so a restart either side of midnight cannot
+// produce two digests back to back.
+void TrayManager::notifyDailyDigest(const QList<Reminder>& reminders) {
+    if (!m_tray || !m_enabled)
+        return;
+
+    AppSettings settings;
+    if (!settings.value("tray/dailyDigest", true).toBool())
+        return;
+
+    const QDateTime now = QDateTime::currentDateTime();
+    const qint64 lastSecs = settings.value("tray/lastDigestAt", 0).toLongLong();
+    if (lastSecs > 0) {
+        const QDateTime lastAt = QDateTime::fromSecsSinceEpoch(lastSecs);
+        if (lastAt.date() == now.date())
+            return;
+        if (lastAt.secsTo(now) < 3 * 60 * 60)
+            return;
+    }
+    if (now.time() < QTime(6, 0))
+        return;
+
+    const QDate today = now.date();
+    const QDate tomorrow = today.addDays(1);
+    const QDateTime staleCutoff = now.addSecs(-60 * 60);
+
+    QList<Reminder> sorted = reminders;
+    std::sort(sorted.begin(), sorted.end(), [](const Reminder& a, const Reminder& b) {
+        return a.dueAt < b.dueAt;
+    });
+
+    QStringList todayItems;
+    QStringList tomorrowItems;
+    int laterThisWeek = 0;
+
+    for (const Reminder& r : sorted) {
+        if (!r.dueAt.isValid())
+            continue;
+        // A task or follow-up carries a date but no time; it counts for its
+        // whole day. Timed items drop out once they are an hour past.
+        const bool allDay = (r.dueAt.time() == QTime(0, 0));
+        if (!allDay && r.dueAt < staleCutoff)
+            continue;
+        const QString label = allDay
+            ? r.title
+            : r.dueAt.toString("HH:mm") + "  " + r.title;
+        const QDate dueDate = r.dueAt.date();
+        if (dueDate <= today)
+            todayItems << label;
+        else if (dueDate == tomorrow)
+            tomorrowItems << label;
+        else
+            ++laterThisWeek;
+    }
+
+    if (todayItems.isEmpty() && tomorrowItems.isEmpty() && laterThisWeek == 0)
+        return; // a quiet week should not cost anybody a toast
+
+    QStringList body;
+    const int shownToday = qMin(todayItems.size(), 3);
+    if (!todayItems.isEmpty()) {
+        body << QString("Today (%1):").arg(todayItems.size());
+        for (int i = 0; i < shownToday; ++i)
+            body << "  " + todayItems.at(i);
+        if (todayItems.size() > shownToday)
+            body << QString("  and %1 more").arg(todayItems.size() - shownToday);
+    }
+    const int shownTomorrow = qMin(tomorrowItems.size(), 2);
+    if (!tomorrowItems.isEmpty()) {
+        body << QString("Tomorrow (%1):").arg(tomorrowItems.size());
+        for (int i = 0; i < shownTomorrow; ++i)
+            body << "  " + tomorrowItems.at(i);
+        if (tomorrowItems.size() > shownTomorrow)
+            body << QString("  and %1 more").arg(tomorrowItems.size() - shownTomorrow);
+    }
+    if (laterThisWeek > 0)
+        body << QString("%1 more in the next 7 days").arg(laterThisWeek);
+
+    QString title;
+    if (!todayItems.isEmpty())
+        title = QString("OpenEkklesia - %1 today").arg(todayItems.size());
+    else if (!tomorrowItems.isEmpty())
+        title = QString("OpenEkklesia - %1 tomorrow").arg(tomorrowItems.size());
+    else
+        title = "OpenEkklesia - this week";
+
+    m_tray->showMessage(title, body.join("\n"), QSystemTrayIcon::Information, 10000);
+    settings.setValue("tray/lastDigestAt", now.toSecsSinceEpoch());
+}
+
 void TrayManager::rebuildUpcomingMenu() {
     if (!m_upcomingMenu)
         return;
     m_upcomingMenu->clear();
 
     if (m_lastReminders.isEmpty()) {
+        m_upcomingMenu->setTitle("Coming up");
         QAction* empty = m_upcomingMenu->addAction("Nothing scheduled in the next 7 days");
         empty->setEnabled(false);
         return;
     }
+
+    m_upcomingMenu->setTitle(QString("Coming up (%1)").arg(m_lastReminders.size()));
 
     QList<Reminder> sorted = m_lastReminders;
     std::sort(sorted.begin(), sorted.end(), [](const Reminder& a, const Reminder& b) {
