@@ -5129,6 +5129,166 @@ bool test_trayCollectReminders() {
     QSqlDatabase::removeDatabase(connName);
     return true;
 }
+// --- AppSettings store safety ------------------------------------------------
+// Regression cover for the two data-loss paths in the JSON settings store that
+// shipped in 6fb2095: an unparseable store silently replaced by an empty one,
+// and an upgrade from the QSettings era silently resetting every preference.
+//
+// Both tests reset the cached store BEFORE creating the artifact under test, so
+// the first read always happens inside the measured section. Without that the
+// store's lazy constructor can consume the artifact during resetForTesting(),
+// which only shows up when the test runs first in its own process
+// (OE_TEST_FILTER).
+
+// A settings.json that exists but cannot be parsed is user data, not an empty
+// store. It must be moved aside as <file>.corrupt-<stamp> with a logged
+// warning, and the following write must create a fresh store rather than
+// overwrite the only copy.
+bool test_settingsCorruptStoreQuarantined() {
+    const QByteArray savedDir = qgetenv("OPENEKKLESIA_SETTINGS_DIR");
+    const QByteArray savedLegacy = qgetenv("OPENEKKLESIA_LEGACY_SETTINGS_INI");
+    const QString dir = QDir::currentPath() + "/settings_corrupt";
+    const QString storeDir = dir + "/OpenEkklesia";
+    const QString storePath = storeDir + "/CHMS.json";
+
+    QDir(dir).removeRecursively();
+    QDir().mkpath(storeDir);
+
+    // Point the store at the scratch dir and drop the cached state while the
+    // file is still absent, so the first read is the one we measure.
+    qputenv("OPENEKKLESIA_SETTINGS_DIR", dir.toUtf8());
+    qunsetenv("OPENEKKLESIA_LEGACY_SETTINGS_INI");
+    AppSettings::resetForTesting();
+
+    // Truncated mid-value: the classic way a settings file gets damaged.
+    const QByteArray corrupt = "{ \"ui/language\": \"es\", THIS IS NOT VALID";
+    {
+        QFile f(storePath);
+        CHECK(f.open(QIODevice::WriteOnly));
+        f.write(corrupt);
+        f.close();
+    }
+    CHECK(QFile::exists(storePath));
+
+    g_capturedLog.clear();
+    QtMessageHandler prev = qInstallMessageHandler(captureLogHandler);
+    AppSettings s;
+    const QString language = s.value("ui/language", "en").toString();
+    qInstallMessageHandler(prev);
+
+    // An unreadable store reads as defaults, never as half-parsed garbage.
+    CHECK_EQ(language.toStdString(), std::string("en"));
+
+    // The original bytes survive, renamed aside.
+    const QStringList backups = QDir(storeDir).entryList(
+        QStringList() << "CHMS.json.corrupt-*", QDir::Files);
+    CHECK_EQ(backups.size(), 1);
+    bool preserved = false;
+    if (backups.size() == 1) {
+        QFile backup(storeDir + "/" + backups.first());
+        if (backup.open(QIODevice::ReadOnly))
+            preserved = (backup.readAll() == corrupt);
+    }
+    CHECK(preserved);
+    CHECK(!QFile::exists(storePath));
+
+    // The loss is reported, never silent.
+    bool warned = false;
+    for (const QString& message : g_capturedLog) {
+        if (message.contains("preserved it as")) warned = true;
+    }
+    CHECK(warned);
+
+    // The next write starts a fresh valid store; the backup keeps its copy.
+    s.setValue("ui/language", "fr");
+    CHECK(QFile::exists(storePath));
+    bool freshValid = false;
+    {
+        QFile f(storePath);
+        if (f.open(QIODevice::ReadOnly)) {
+            const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+            freshValid = doc.isObject()
+                         && doc.object().value("ui/language").toString() == "fr";
+        }
+    }
+    CHECK(freshValid);
+    CHECK(QFile::exists(storeDir + "/" + backups.value(0)));
+
+    // Hand the suite's own store back untouched.
+    QDir(dir).removeRecursively();
+    if (savedDir.isEmpty()) qunsetenv("OPENEKKLESIA_SETTINGS_DIR");
+    else qputenv("OPENEKKLESIA_SETTINGS_DIR", savedDir);
+    if (savedLegacy.isEmpty()) qunsetenv("OPENEKKLESIA_LEGACY_SETTINGS_INI");
+    else qputenv("OPENEKKLESIA_LEGACY_SETTINGS_INI", savedLegacy);
+    AppSettings::resetForTesting();
+    return true;
+}
+
+// An upgrade from a QSettings-era build must carry preferences across on the
+// first run instead of silently resetting everything to defaults. The legacy
+// INI is supplied explicitly so the developer's real store is never read.
+bool test_settingsLegacyStoreMigration() {
+    const QByteArray savedDir = qgetenv("OPENEKKLESIA_SETTINGS_DIR");
+    const QByteArray savedLegacy = qgetenv("OPENEKKLESIA_LEGACY_SETTINGS_INI");
+    const QString work = QDir::currentPath();
+    const QString dir = work + "/settings_legacy";
+    const QString storeDir = dir + "/OpenEkklesia";
+    const QString storePath = storeDir + "/CHMS.json";
+    const QString legacyRoot = work + "/settings_legacy_old";
+    const QString legacyDir = legacyRoot + "/OpenEkklesia";
+    const QString legacyPath = legacyDir + "/CHMS.ini";
+
+    QDir(dir).removeRecursively();
+    QDir(legacyRoot).removeRecursively();
+    QDir().mkpath(storeDir);
+    QDir().mkpath(legacyDir);
+
+    // Same ordering rule as above: reset while neither store exists.
+    qputenv("OPENEKKLESIA_SETTINGS_DIR", dir.toUtf8());
+    qputenv("OPENEKKLESIA_LEGACY_SETTINGS_INI", legacyPath.toUtf8());
+    AppSettings::resetForTesting();
+
+    // Exactly what the pre-6fb2095 build wrote.
+    {
+        QSettings legacy(legacyPath, QSettings::IniFormat);
+        legacy.setValue("ui/language", "es");
+        legacy.setValue("modules/graph", false);
+        legacy.setValue("churchName", "Legacy Church");
+        legacy.sync();
+    }
+    CHECK(QFile::exists(legacyPath));
+    CHECK(!QFile::exists(storePath));
+
+    AppSettings s;
+    CHECK_EQ(s.value("ui/language", "en").toString().toStdString(), std::string("es"));
+    CHECK_EQ(s.value("churchName", "").toString().toStdString(), std::string("Legacy Church"));
+    CHECK_EQ(s.value("modules/graph", true).toBool(), false);
+
+    // Imported values are committed, so the next launch reads the JSON store
+    // instead of falling back to the legacy one again.
+    CHECK(QFile::exists(storePath));
+    bool persisted = false;
+    {
+        QFile f(storePath);
+        if (f.open(QIODevice::ReadOnly)) {
+            const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+            persisted = doc.isObject()
+                        && doc.object().value("ui/language").toString() == "es";
+        }
+    }
+    CHECK(persisted);
+
+    // Hand the suite's own store back untouched.
+    QDir(dir).removeRecursively();
+    QDir(legacyRoot).removeRecursively();
+    if (savedDir.isEmpty()) qunsetenv("OPENEKKLESIA_SETTINGS_DIR");
+    else qputenv("OPENEKKLESIA_SETTINGS_DIR", savedDir);
+    if (savedLegacy.isEmpty()) qunsetenv("OPENEKKLESIA_LEGACY_SETTINGS_INI");
+    else qputenv("OPENEKKLESIA_LEGACY_SETTINGS_INI", savedLegacy);
+    AppSettings::resetForTesting();
+    return true;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -5267,6 +5427,8 @@ int main(int argc, char** argv) {
         {"es_dictionary_validity", test_esDictionaryValidity},
         {"setup_wizard_language_persists", test_setupWizardLanguagePersists},
         {"tray_collect_reminders", test_trayCollectReminders},
+        {"settings_corrupt_store_quarantined", test_settingsCorruptStoreQuarantined},
+        {"settings_legacy_store_migration", test_settingsLegacyStoreMigration},
     };
 
     // Optional debugging aid: OE_TEST_FILTER=name1,name2 runs only the named

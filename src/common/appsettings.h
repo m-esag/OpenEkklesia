@@ -18,6 +18,17 @@
 // write (module toggles, themes, church profile). This store writes with
 // QSaveFile and verifies each commit.
 //
+// Two data-safety rules, both prompted by the store shipped in 6fb2095:
+//   * No store yet means the user may be upgrading from the QSettings era, so
+//     the old keys are imported once from
+//     QSettings(NativeFormat, UserScope, "OpenEkklesia", "CHMS") — i.e.
+//     HKCU\Software\OpenEkklesia\CHMS on Windows and
+//     ~/.config/OpenEkklesia/CHMS.conf elsewhere — before defaults are
+//     reported. Without that an upgrade silently resets every preference.
+//   * A store that exists but cannot be parsed is never treated as empty: it
+//     is renamed to "<file>.corrupt-<timestamp>" with a logged warning, so the
+//     next write cannot destroy the user's only copy.
+//
 // Key semantics match QSettings: "/" in a key is a group separator, stored
 // here as literal "group/key" strings in a flat JSON map.
 class AppSettings
@@ -38,9 +49,10 @@ public:
     // used for reads/writes. Exposed so Settings can display the location.
     static QString storagePath();
 
-private:
-    struct Store;
-    static Store& store();
+    // Drops the process-wide cached store so the next access re-resolves the
+    // path and re-reads from disk. Used by the test suite only; the
+    // application never calls it.
+    static void resetForTesting();
 };
 
 // Inline helper for one-shot preference reads.
