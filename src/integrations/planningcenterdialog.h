@@ -26,6 +26,11 @@ private slots:
 private:
     void setupUI();
     void loadCredentials();
+    // Busy state for the import button: "Importing…" + disabled while the
+    // pipeline runs, restored to the idle label afterwards. The import is
+    // asynchronous (one HTTP round-trip per scope), so the state is toggled
+    // explicitly rather than scoped to a stack frame.
+    void setImportBusy(bool busy);
 
     PlanningCenterClient m_client;
 
@@ -44,6 +49,9 @@ private:
     QPushButton* m_btnImport;
     QProgressBar* m_progressBar;
     QTextEdit* m_txtLog;
+    // The import button's original label, kept so the busy state can put it
+    // back exactly as it was when the import finishes.
+    QString m_importButtonText;
 };
 
 #endif // PLANNINGCENTERDIALOG_H

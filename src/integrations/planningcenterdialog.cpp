@@ -8,6 +8,27 @@
 #include <QMessageBox>
 #include <QSettings>
 #include <QDateTime>
+#include <QApplication>
+#include <QCursor>
+
+namespace {
+// Wait cursor for the duration of a blocking step. The synchronous
+// database writes inside an import (one INSERT per member, per group, per
+// donation) are the part the user perceives as a freeze, so the cursor is
+// held exactly over those calls and always restored afterwards.
+//
+// No repaint flush on purpose: these guards run inside a QProcess
+// "finished" handler, and pumping the event loop there could process the
+// process object's own deferred delete while its signal is still on the
+// stack. The import button's own state change is what paints.
+class BusyCursor {
+public:
+    BusyCursor() { QApplication::setOverrideCursor(Qt::WaitCursor); }
+    ~BusyCursor() { QApplication::restoreOverrideCursor(); }
+    BusyCursor(const BusyCursor&) = delete;
+    BusyCursor& operator=(const BusyCursor&) = delete;
+};
+} // namespace
 
 PlanningCenterDialog::PlanningCenterDialog(QWidget *parent)
     : QDialog(parent)
@@ -108,6 +129,7 @@ void PlanningCenterDialog::setupUI() {
     m_btnImport->setIcon(IconManager::instance().getPrimaryIcon("upload", 14));
     m_btnImport->setObjectName("primaryBtn");
     m_btnImport->setMinimumHeight(38);
+    m_importButtonText = m_btnImport->text();
     connect(m_btnImport, &QPushButton::clicked, this, &PlanningCenterDialog::onStartImport);
     layAction->addWidget(m_btnImport);
 
@@ -118,6 +140,17 @@ void PlanningCenterDialog::loadCredentials() {
     AppSettings s;
     m_txtAppId->setText(s.value("pco/appId", "").toString());
     m_txtSecret->setText(s.value("pco/secret", "").toString());
+}
+
+void PlanningCenterDialog::setImportBusy(bool busy) {
+    if (!m_btnImport) return;
+    if (busy) {
+        m_btnImport->setEnabled(false);
+        m_btnImport->setText("Importing…");
+    } else {
+        m_btnImport->setEnabled(true);
+        m_btnImport->setText(m_importButtonText);
+    }
 }
 
 void PlanningCenterDialog::onSaveCredentials() {
@@ -170,7 +203,7 @@ void PlanningCenterDialog::onStartImport() {
         return;
     }
 
-    m_btnImport->setEnabled(false);
+    setImportBusy(true);
     m_progressBar->setValue(5);
     m_txtLog->append(QString("[%1] Starting synchronization pipeline...").arg(QDateTime::currentDateTime().toString("hh:mm:ss")));
 
@@ -190,7 +223,12 @@ void PlanningCenterDialog::onStartImport() {
             m_client.fetchPeople(appId, secret, [this, next](bool ok, const QJsonArray& records, const QString& err) {
                 if (ok) {
                     m_txtLog->append(QString("Received %1 member records from Planning Center API.").arg(records.size()));
-                    PcoImportSummary sum = m_client.importPeopleData(records);
+                    m_txtLog->repaint();
+                    PcoImportSummary sum;
+                    {
+                        BusyCursor busy;
+                        sum = m_client.importPeopleData(records);
+                    }
                     m_txtLog->append(QString("✅ Synced %1 member records into OpenEkklesia.").arg(sum.peopleCount));
                     for (const QString& e : sum.errors) m_txtLog->append(QString("⚠️ %1").arg(e));
                 } else {
@@ -209,7 +247,12 @@ void PlanningCenterDialog::onStartImport() {
             m_client.fetchGroups(appId, secret, [this, next](bool ok, const QJsonArray& records, const QString& err) {
                 if (ok) {
                     m_txtLog->append(QString("Received %1 group records from API.").arg(records.size()));
-                    PcoImportSummary sum = m_client.importGroupsData(records);
+                    m_txtLog->repaint();
+                    PcoImportSummary sum;
+                    {
+                        BusyCursor busy;
+                        sum = m_client.importGroupsData(records);
+                    }
                     m_txtLog->append(QString("✅ Synced %1 groups.").arg(sum.groupsCount));
                     for (const QString& e : sum.errors) m_txtLog->append(QString("⚠️ %1").arg(e));
                 } else {
@@ -228,7 +271,12 @@ void PlanningCenterDialog::onStartImport() {
             m_client.fetchServicePlans(appId, secret, [this, next](bool ok, const QJsonArray& records, const QString& err) {
                 if (ok) {
                     m_txtLog->append(QString("Received %1 service plans from API.").arg(records.size()));
-                    PcoImportSummary sum = m_client.importServicesData(records);
+                    m_txtLog->repaint();
+                    PcoImportSummary sum;
+                    {
+                        BusyCursor busy;
+                        sum = m_client.importServicesData(records);
+                    }
                     m_txtLog->append(QString("✅ Synced %1 service plans into the service schedule.").arg(sum.servicesCount));
                     for (const QString& e : sum.errors) m_txtLog->append(QString("⚠️ %1").arg(e));
                 } else {
@@ -266,7 +314,12 @@ void PlanningCenterDialog::onStartImport() {
                 m_client.fetchGivingDonations(appId, secret, [this, fData, next](bool dOk, const QList<PcoDonationRecord>& dData, const QString& dErr) {
                     if (dOk) {
                         m_txtLog->append(QString("Received %1 donations from API.").arg(dData.size()));
-                        PcoImportSummary sum = m_client.importGivingData(fData, dData);
+                        m_txtLog->repaint();
+                        PcoImportSummary sum;
+                        {
+                            BusyCursor busy;
+                            sum = m_client.importGivingData(fData, dData);
+                        }
                         m_txtLog->append(QString("✅ Synced %1 new funds and %2 donations into Contributions (%3 attributed to a designation fund).")
                                              .arg(sum.fundsCount).arg(sum.donationsCount).arg(sum.designationsMapped));
                         if (sum.donationsSkipped > 0) {
@@ -285,7 +338,7 @@ void PlanningCenterDialog::onStartImport() {
 
     if (tasks->isEmpty()) {
         m_txtLog->append("⚠️ No scopes selected for import.");
-        m_btnImport->setEnabled(true);
+        setImportBusy(false);
         m_progressBar->setValue(0);
         return;
     }
@@ -295,7 +348,7 @@ void PlanningCenterDialog::onStartImport() {
     *runNextTask = [this, tasks, runNextTask](int index) {
         if (index >= tasks->size()) {
             m_progressBar->setValue(100);
-            m_btnImport->setEnabled(true);
+            setImportBusy(false);
             m_txtLog->append("🎉 Planning Center Synchronization Finished.");
             QMessageBox::information(this, "Import Complete", "Planning Center Online data has been synchronized!");
             return;

@@ -16,6 +16,7 @@
 #include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QFrame>
+#include "tableutil.h"
 
 struct FundSplitRow {
     QWidget* container = nullptr;
@@ -115,7 +116,7 @@ private:
 
     // Batch Donations Ledger Table
     QTableView* m_historyTable;
-    QSqlQueryModel* m_historyModel;
+    TableUtil::CurrencyAlignedQueryModel* m_historyModel;
     QLabel* m_lblBatchTotalSummary;
 
     // Footer Actions

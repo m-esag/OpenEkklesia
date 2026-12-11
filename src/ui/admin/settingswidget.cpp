@@ -33,6 +33,8 @@
 #include <QList>
 #include <QShortcut>
 #include <QTimer>
+#include <QApplication>
+#include <QCursor>
 
 namespace {
 // A PIN is exactly four ASCII digits. Zero is a valid PIN ("0000" is the
@@ -44,6 +46,45 @@ bool isValidPin(const QString& pin) {
     }
     return true;
 }
+
+// Busy state for a button-triggered operation that blocks the UI thread
+// (copying or replacing the database file). The button is disabled and
+// relabelled, and the app-wide wait cursor is shown for the duration.
+//
+// The original label and enabled state are restored when the scope ends, so
+// a failed operation can never leave the button stuck in its busy state.
+//
+// The relabelled button is repainted synchronously (repaint(), not
+// processEvents()) before the blocking call starts: otherwise the new label
+// would only appear once the operation had already finished — exactly the
+// frozen look this is meant to remove. repaint() paints that one widget
+// without running the event loop, so it cannot re-enter the application.
+class BusyButton {
+public:
+    BusyButton(QPushButton* button, const QString& busyText)
+        : m_button(button)
+        , m_originalText(button->text())
+        , m_originalEnabled(button->isEnabled()) {
+        QApplication::setOverrideCursor(QCursor(Qt::WaitCursor));
+        m_button->setEnabled(false);
+        m_button->setText(busyText);
+        m_button->repaint();
+    }
+
+    ~BusyButton() {
+        QApplication::restoreOverrideCursor();
+        m_button->setText(m_originalText);
+        m_button->setEnabled(m_originalEnabled);
+    }
+
+    BusyButton(const BusyButton&) = delete;
+    BusyButton& operator=(const BusyButton&) = delete;
+
+private:
+    QPushButton* m_button;
+    QString m_originalText;
+    bool m_originalEnabled;
+};
 } // namespace
 
 SettingsWidget::SettingsWidget(QWidget *parent)
@@ -837,7 +878,14 @@ void SettingsWidget::setupUI() {
         QString defaultName = QString("open_ekklesia_backup_%1.db").arg(QDateTime::currentDateTime().toString("yyyyMMdd_hhmmss"));
         QString savePath = QFileDialog::getSaveFileName(this, "Export Database Backup", defaultName, "SQLite Database (*.db)");
         if (!savePath.isEmpty()) {
-            if (DatabaseManager::instance().exportBackup(savePath)) {
+            bool ok = false;
+            {
+                // Copying the database file blocks the UI thread; show the
+                // busy state so the app does not look frozen while it runs.
+                BusyButton busy(m_btnBackupDb, " Exporting…");
+                ok = DatabaseManager::instance().exportBackup(savePath);
+            }
+            if (ok) {
                 QMessageBox::information(this, "Backup Successful", QString("Database successfully backed up to:\n%1").arg(savePath));
             } else {
                 QMessageBox::critical(this, "Backup Failed", "Could not copy database file to specified destination.");
@@ -861,7 +909,15 @@ void SettingsWidget::setupUI() {
             QMessageBox::Yes | QMessageBox::No);
         if (res != QMessageBox::Yes) return;
 
-        if (DatabaseManager::instance().restoreFromBackup(openPath)) {
+        bool ok = false;
+        {
+            // The restore validates the candidate file, checkpoints the WAL
+            // and reopens the database: seconds of blocking work. Show the
+            // busy state so the app does not look frozen while it runs.
+            BusyButton busy(m_btnRestoreDb, " Restoring…");
+            ok = DatabaseManager::instance().restoreFromBackup(openPath);
+        }
+        if (ok) {
             QMessageBox::information(
                 this, "Restore Complete",
                 "The database was restored from the selected backup.\n\n"

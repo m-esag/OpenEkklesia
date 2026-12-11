@@ -420,7 +420,11 @@ void ContributionsWidget::setupUI() {
 }
 
 void ContributionsWidget::setupModels() {
-    m_historyModel = new QSqlQueryModel(this);
+    // The Amount column is a formatted string (SQLite printf), so without an
+    // explicit alignment it renders left-aligned like prose. Right-align it
+    // so the figures line up and can be compared down the column.
+    m_historyModel = new TableUtil::CurrencyAlignedQueryModel(this);
+    m_historyModel->setCurrencyHeaders({QStringLiteral("Amount")});
     m_historyTable->setModel(m_historyModel);
 
     // Initial split row
