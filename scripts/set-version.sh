@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Set the OpenEkklesia application version.
 #
-#   scripts/set-version.sh 0.8.6        # plain release
-#   scripts/set-version.sh 0.8.6-rc1    # release candidate
+#   scripts/set-version.sh             # CalVer: today as YY.MM.DD (default)
+#   scripts/set-version.sh 26.11.22    # explicit CalVer version
+#   scripts/set-version.sh 0.8.6       # legacy semantic version (still accepted)
+#   scripts/set-version.sh 0.8.6-rc1   # legacy release-candidate suffix
 #
 # The version lives in exactly ONE place — project(OpenEkklesia VERSION ...)
 # in CMakeLists.txt — and everything else derives from it:
@@ -19,13 +21,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if [ $# -ne 1 ]; then
-    echo "Usage: scripts/set-version.sh <major.minor.patch[-suffix]>" >&2
-    echo "Example: scripts/set-version.sh 0.8.6" >&2
+if [ $# -gt 1 ]; then
+    echo "Usage: scripts/set-version.sh [X.Y.Z | YY.MM.DD]" >&2
+    echo "  No argument = CalVer default: today as YY.MM.DD." >&2
     exit 1
 fi
 
-newVer="$1"
+# Versioning scheme (Nov 2026, coordinator decision): CalVer YY.MM.DD is the
+# default going forward; the 0.x/1.0 semantic scheme is retired. The numeric
+# X.Y.Z form is still accepted for legacy tooling.
+if [ $# -eq 0 ]; then
+    newVer="$(date +%y.%m.%d)"
+else
+    newVer="$1"
+fi
 if ! printf '%s' "$newVer" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$'; then
     echo "ERROR: '$newVer' is not a valid X.Y.Z[-suffix] version." >&2
     exit 1

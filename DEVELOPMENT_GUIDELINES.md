@@ -171,6 +171,15 @@ The QSS engine styles by object name. Use these names — never invent a new
   
 ---
 
+## 5a. Versioning — CalVer (YY.MM.DD)
+
+Release versions follow **CalVer**: `vYY.MM.DD` (e.g. `v26.11.22`). Bump with
+`scripts/set-version.sh` (no argument = today). Do not reintroduce semantic
+versioning, and do not hand-edit versions anywhere else: `project(VERSION)`
+in CMakeLists.txt is the single source (see the Version automation block in
+`CMakeLists.txt`). Pre-release builds use the GitHub pre-release flag with
+`-rcN` suffixes on the tag.
+
 ## 6. Animation policy — none by default
 
 OpenEkklesia is deliberately **animation-free**. Do not add
