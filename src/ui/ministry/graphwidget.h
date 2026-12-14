@@ -3,6 +3,9 @@
 
 #include <QWidget>
 #include <QGraphicsView>
+#include <QToolButton>
+#include <QMenu>
+#include <QWidgetAction>
 #include <QGraphicsScene>
 #include <QGraphicsItem>
 #include <QTimer>
@@ -187,8 +190,8 @@ protected:
     void mousePressEvent(QGraphicsSceneMouseEvent* event) override;
 
 private:
-    NodeItem* m_source;
-    NodeItem* m_target;
+    NodeItem* m_source = nullptr;
+    NodeItem* m_target = nullptr;
     QString m_relType;
     int m_relId;
     bool m_isBurnoutLink;
@@ -212,8 +215,8 @@ public:
     void adjust();
 
 private:
-    NodeItem* m_source;
-    NodeItem* m_target;
+    NodeItem* m_source = nullptr;
+    NodeItem* m_target = nullptr;
     QString m_matchReason;
     int m_matchPct;
     bool m_isSolid;
@@ -374,58 +377,62 @@ private:
     void styleFilterButton(QPushButton* btn, bool active, const QColor& activeColor);
     void updateDetailsPanelForEmpty();
     void refreshMinistryBranches();
+    void updateHierarchyTabVisibility();
     void updateFloatingControlsPosition();
 
-    QSplitter* m_splitter;
-    GraphCanvasView* m_canvasView;
+    QSplitter* m_splitter = nullptr;
+    GraphCanvasView* m_canvasView = nullptr;
+    QToolButton* m_btnViewMenu = nullptr;
+    QToolButton* m_btnToolsMenu = nullptr;
+    int m_hierarchyTabIndex = -1;
     QLabel* m_canvasEmptyLabel = nullptr;
     void updateCanvasEmptyState();
-    QGraphicsScene* m_scene;
-    QTimer* m_timer;
+    QGraphicsScene* m_scene = nullptr;
+    QTimer* m_timer = nullptr;
     QList<NodeItem*> m_nodes;
     QList<EdgeItem*> m_edges;
     QList<GhostEdgeItem*> m_ghostEdges;
 
     // Top Controls
-    QWidget* m_topBarWidget;
-    QComboBox* m_cmbMinistryBranch;
-    QPushButton* m_btnToggleHierarchyTree;
-    QPushButton* m_btnToggleSelectMode;
-    QPushButton* m_btnTogglePeople;
-    QPushButton* m_btnToggleHouseholds;
-    QPushButton* m_btnToggleGroups;
-    QPushButton* m_btnToggleBurnout;
-    QPushButton* m_btnToggleIsolation;
-    QPushButton* m_btnToggleHygiene;
-    QPushButton* m_btnToggleBridgeNodes;
-    QPushButton* m_btnToggleFamilyDynasty;
-    QPushButton* m_btnToggleLayout;
-    QPushButton* m_btnToggleFreeze;
-    QPushButton* m_btnToggleStatusCluster;
-    QPushButton* m_btnIsolatedBanner;
-    QPushButton* m_btnLegendToggle;
-    QLineEdit* m_graphSearchEdit;
-    QPushButton* m_btnPathfind;
-    QPushButton* m_btnClearPath;
-    QLabel* m_lblPathStatus;
-    QPushButton* m_btnRunAudit;
-    QPushButton* m_btnExportPNG;
-    QPushButton* m_btnExportJSON;
+    QWidget* m_topBarWidget = nullptr;
+    QComboBox* m_cmbMinistryBranch = nullptr;
+    QPushButton* m_btnToggleHierarchyTree = nullptr;
+    QPushButton* m_btnToggleSelectMode = nullptr;
+    QPushButton* m_btnTogglePeople = nullptr;
+    QPushButton* m_btnToggleHouseholds = nullptr;
+    QPushButton* m_btnToggleGroups = nullptr;
+    QPushButton* m_btnToggleBurnout = nullptr;
+    QPushButton* m_btnToggleIsolation = nullptr;
+    QPushButton* m_btnToggleHygiene = nullptr;
+    QPushButton* m_btnToggleBridgeNodes = nullptr;
+    QPushButton* m_btnToggleFamilyDynasty = nullptr;
+    QPushButton* m_btnToggleLayout = nullptr;
+    QPushButton* m_btnToggleFreeze = nullptr;
+    QPushButton* m_btnToggleStatusCluster = nullptr;
+    QPushButton* m_btnIsolatedBanner = nullptr;
+    QPushButton* m_btnLegendToggle = nullptr;
+    QLineEdit* m_graphSearchEdit = nullptr;
+    QPushButton* m_btnPathfind = nullptr;
+    QPushButton* m_btnClearPath = nullptr;
+    QLabel* m_lblPathStatus = nullptr;
+    QPushButton* m_btnRunAudit = nullptr;
+    QPushButton* m_btnExportPNG = nullptr;
+    QPushButton* m_btnExportJSON = nullptr;
 
     // Zoom controls live in the floating bar (bottom-right of the canvas);
     // the top-bar trio was removed to avoid duplicate controls.
 
     // Floating Glass Canvas Zoom Overlay (Bottom-Right)
-    QWidget* m_floatingZoomBar;
+    QWidget* m_floatingZoomBar = nullptr;
 
     // Floating Glass Canvas View Options Overlay (Bottom-Left)
-    QWidget* m_floatingViewOptionsBar;
-    QPushButton* m_btnToggleInspectorDock;
-    QPushButton* m_btnConnThin;
-    QPushButton* m_btnConnNormal;
-    QPushButton* m_btnConnBold;
-    QPushButton* m_btnToggleConnectors;
-    QPushButton* m_btnFloatingExpandDock;
+    QWidget* m_floatingViewOptionsBar = nullptr;
+    QPushButton* m_btnToggleInspectorDock = nullptr;
+    QPushButton* m_btnConnThin = nullptr;
+    QPushButton* m_btnConnNormal = nullptr;
+    QPushButton* m_btnConnBold = nullptr;
+    QPushButton* m_btnToggleConnectors = nullptr;
+    QPushButton* m_btnFloatingExpandDock = nullptr;
 
     // View Options State
     int m_connectorSizeLevel = 2; // 1 = Thin (0.6x), 2 = Normal (1.0x), 3 = Bold (1.8x)
@@ -448,71 +455,71 @@ private:
     int m_selectedMinistryParentId;
 
     // Collapsible Legend & Minimap
-    QWidget* m_legendOverlay;
+    QWidget* m_legendOverlay = nullptr;
 
     // Pathfinder State
     bool m_pathfindActive;
-    NodeItem* m_pathStartNode;
-    NodeItem* m_pathEndNode;
+    NodeItem* m_pathStartNode = nullptr;
+    NodeItem* m_pathEndNode = nullptr;
     QList<NodeItem*> m_pathHighlightedNodes;
     QList<EdgeItem*> m_pathHighlightedEdges;
 
     // Right Contextual Inspector Dock (Dual-Panel)
-    QWidget* m_detailsDock;
-    QPushButton* m_btnCollapseDock;
-    QTabWidget* m_dockTabs;
-    QScrollArea* m_detailsScrollArea;
-    QStackedWidget* m_detailsStack;
+    QWidget* m_detailsDock = nullptr;
+    QPushButton* m_btnCollapseDock = nullptr;
+    QTabWidget* m_dockTabs = nullptr;
+    QScrollArea* m_detailsScrollArea = nullptr;
+    QStackedWidget* m_detailsStack = nullptr;
 
     // Tab 2: Hierarchy Tree Explorer
-    QWidget* m_hierarchyTab;
-    QLineEdit* m_txtHierarchySearch;
-    QTreeWidget* m_hierarchyTreeWidget;
-    QPushButton* m_btnExpandAllHierarchy;
-    QPushButton* m_btnCollapseAllHierarchy;
+    QWidget* m_hierarchyTab = nullptr;
+    QLineEdit* m_txtHierarchySearch = nullptr;
+    QTreeWidget* m_hierarchyTreeWidget = nullptr;
+    QPushButton* m_btnExpandAllHierarchy = nullptr;
+    QPushButton* m_btnCollapseAllHierarchy = nullptr;
 
     // Page 0: Person Details
-    QWidget* m_pagePerson;
-    QLabel* m_lblPersonAvatar;
-    QLabel* m_lblPersonName;
-    QLabel* m_lblPersonStatus;
-    QLabel* m_lblPersonStats;        // age · membership · household
-    QLabel* m_lblPersonAttendance;   // 90-day attendance pulse
-    QLabel* m_lblPersonCareRecent;   // recent pastoral activities
-    QLabel* m_lblPersonContact;
-    QPushButton* m_btnCopyPhone;
-    QPushButton* m_btnCopyEmail;
-    QComboBox* m_cmbCareFlag;
-    QLabel* m_lblPersonGroups;
-    QLabel* m_lblPersonBrokerBadge;
-    QPlainTextEdit* m_txtAdminNotes;
-    QPushButton* m_btnSaveNotes;
-    QPushButton* m_btnOpenProfile;
-    QWidget* m_smartBridgeSection;
-    QVBoxLayout* m_smartBridgeLayout;
+    QWidget* m_pagePerson = nullptr;
+    QLabel* m_lblPersonAvatar = nullptr;
+    QLabel* m_lblPersonName = nullptr;
+    QLabel* m_lblPersonStatus = nullptr;
+    QLabel* m_lblPersonStats = nullptr;        // age · membership · household
+    QLabel* m_lblPersonAttendance = nullptr;   // 90-day attendance pulse
+    QLabel* m_lblPersonCareRecent = nullptr;   // recent pastoral activities
+    QLabel* m_lblPersonContact = nullptr;
+    QPushButton* m_btnCopyPhone = nullptr;
+    QPushButton* m_btnCopyEmail = nullptr;
+    QComboBox* m_cmbCareFlag = nullptr;
+    QLabel* m_lblPersonGroups = nullptr;
+    QLabel* m_lblPersonBrokerBadge = nullptr;
+    QPlainTextEdit* m_txtAdminNotes = nullptr;
+    QPushButton* m_btnSaveNotes = nullptr;
+    QPushButton* m_btnOpenProfile = nullptr;
+    QWidget* m_smartBridgeSection = nullptr;
+    QVBoxLayout* m_smartBridgeLayout = nullptr;
 
     // Page 1: Group Details
-    QWidget* m_pageGroup;
-    QLabel* m_lblGroupName;
-    QLabel* m_lblGroupCategory;
-    QLabel* m_lblGroupRecruit;       // recruitment status badge
-    QLabel* m_lblGroupMeta;          // category · capacity · meeting
-    QLabel* m_lblGroupComposition;   // archetype composition summary
-    QLabel* m_lblGroupHealth;
-    QLabel* m_lblGroupFamilyWarning;
-    QLabel* m_lblGroupMemberCount;
-    QListWidget* m_lstRoster;
-    QPushButton* m_btnGroupAddMember;
-    QPushButton* m_btnGroupCopyEmails;
-    QPushButton* m_btnGroupSuggest;
-    QLabel* m_lblGroupTasks;
+    QWidget* m_pageGroup = nullptr;
+    QLabel* m_lblGroupName = nullptr;
+    QLabel* m_lblGroupCategory = nullptr;
+    QLabel* m_lblGroupRecruit = nullptr;       // recruitment status badge
+    QLabel* m_lblGroupMeta = nullptr;          // category · capacity · meeting
+    QLabel* m_lblGroupComposition = nullptr;   // archetype composition summary
+    QLabel* m_lblGroupHealth = nullptr;
+    QLabel* m_lblGroupFamilyWarning = nullptr;
+    QLabel* m_lblGroupMemberCount = nullptr;
+    QListWidget* m_lstRoster = nullptr;
+    QPushButton* m_btnGroupAddMember = nullptr;
+    QPushButton* m_btnGroupCopyEmails = nullptr;
+    QPushButton* m_btnGroupSuggest = nullptr;
+    QLabel* m_lblGroupTasks = nullptr;
 
     // Page 0: Person Details — reconnect workflow
-    QPushButton* m_btnLogContact;
-    QLabel* m_lblLogContactStatus;
+    QPushButton* m_btnLogContact = nullptr;
+    QLabel* m_lblLogContactStatus = nullptr;
 
     // Undo-one-sever (in-memory, this session)
-    QPushButton* m_btnUndoSever;
+    QPushButton* m_btnUndoSever = nullptr;
     bool m_hasUndoSever = false;
     int m_undoRelId = 0;
     QString m_undoRelType;
@@ -524,34 +531,34 @@ private:
     bool m_smartBridgeShowAll = false;
 
     // Page 2: Edge / Relationship Details
-    QWidget* m_pageEdge;
-    QLabel* m_lblEdgeTitle;
-    QLabel* m_lblEdgeBetween;
-    QComboBox* m_cmbEdgeRole;
-    QPushButton* m_btnSeverEdge;
-    QLabel* m_lblEdgeSource;      // connection_source + joined_date
-    QPushButton* m_btnEdgeOpenLeft;
-    QPushButton* m_btnEdgeOpenRight;
+    QWidget* m_pageEdge = nullptr;
+    QLabel* m_lblEdgeTitle = nullptr;
+    QLabel* m_lblEdgeBetween = nullptr;
+    QComboBox* m_cmbEdgeRole = nullptr;
+    QPushButton* m_btnSeverEdge = nullptr;
+    QLabel* m_lblEdgeSource = nullptr;      // connection_source + joined_date
+    QPushButton* m_btnEdgeOpenLeft = nullptr;
+    QPushButton* m_btnEdgeOpenRight = nullptr;
 
     // Page 3: Empty / Data Hygiene Action Dashboard
-    QWidget* m_pageEmpty;
-    QLabel* m_lblHygieneMissingPhone;
-    QLabel* m_lblHygieneMissingEmail;
-    QLabel* m_lblHygieneIsolated;
-    QLabel* m_lblHygieneBridgeCount;
-    QPushButton* m_btnSpotlightIncomplete;
+    QWidget* m_pageEmpty = nullptr;
+    QLabel* m_lblHygieneMissingPhone = nullptr;
+    QLabel* m_lblHygieneMissingEmail = nullptr;
+    QLabel* m_lblHygieneIsolated = nullptr;
+    QLabel* m_lblHygieneBridgeCount = nullptr;
+    QPushButton* m_btnSpotlightIncomplete = nullptr;
 
     // Page 4: Batch Selection Dashboard (Rubber-Band Multi-Select)
-    QWidget* m_pageBatch;
-    QLabel* m_lblBatchSummary;
-    QListWidget* m_lstBatchMembers;
-    QPushButton* m_btnBatchEmails;
-    QPushButton* m_btnBatchPhones;
-    QPushButton* m_btnBatchCSV;
-    QPushButton* m_btnBatchAssign;
+    QWidget* m_pageBatch = nullptr;
+    QLabel* m_lblBatchSummary = nullptr;
+    QListWidget* m_lstBatchMembers = nullptr;
+    QPushButton* m_btnBatchEmails = nullptr;
+    QPushButton* m_btnBatchPhones = nullptr;
+    QPushButton* m_btnBatchCSV = nullptr;
+    QPushButton* m_btnBatchAssign = nullptr;
 
-    NodeItem* m_selectedNodeForDetails;
-    EdgeItem* m_selectedEdgeForDetails;
+    NodeItem* m_selectedNodeForDetails = nullptr;
+    EdgeItem* m_selectedEdgeForDetails = nullptr;
     QString m_userRole;
     bool m_readOnly = false; // true for readonly/guest: all DB-writing affordances off
 

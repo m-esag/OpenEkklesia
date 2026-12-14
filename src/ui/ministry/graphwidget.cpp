@@ -4,6 +4,8 @@
 #include "synergyengine.h"
 #include "ministryarchetypes.h"
 #include "../../common/flowlayout.h"
+#include <QMenu>
+#include <QToolButton>
 #include "../../common/emptystateoverlay.h"
 #include "../database/databasemanager.h"
 #include "matchdialog.h"
@@ -1047,14 +1049,39 @@ void GraphWidget::setupUI() {
     row1->addWidget(m_cmbMinistryBranch);
     row1->addWidget(m_btnToggleHierarchyTree);
     row1->addWidget(m_btnToggleSelectMode);
-    row1->addWidget(m_btnTogglePeople);
-    row1->addWidget(m_btnToggleHouseholds);
-    row1->addWidget(m_btnToggleGroups);
-    row1->addWidget(m_btnToggleBurnout);
-    row1->addWidget(m_btnToggleIsolation);
-    row1->addWidget(m_btnToggleHygiene);
-    row1->addWidget(m_btnToggleBridgeNodes);
-    row1->addWidget(m_btnToggleFamilyDynasty);
+
+    // Scope chips (People/Households/Groups) live inside the "View" dropdown
+    // as mirrored checkable actions. The real QPushButtons stay alive as the
+    // state holders (hidden); a QWidgetAction hosting widget widgets was
+    // tried first but crashed at teardown (double-delete of default widgets).
+    m_btnViewMenu = new QToolButton(this);
+    m_btnViewMenu->setText(" View");
+    m_btnViewMenu->setToolTip("Choose which entity types appear on the canvas");
+    m_btnViewMenu->setObjectName("secondaryBtn");
+    m_btnViewMenu->setStyleSheet("font-size: 11px; padding: 5px 10px;");
+    m_btnViewMenu->setPopupMode(QToolButton::InstantPopup);
+    QMenu* viewMenu = new QMenu(m_btnViewMenu);
+    auto addChipAction = [viewMenu](QPushButton* chip) {
+        QAction* act = viewMenu->addAction(chip->text().trimmed());
+        act->setCheckable(true);
+        act->setChecked(chip->isChecked());
+        QObject::connect(act, &QAction::toggled, chip, [chip, act](bool on) {
+            if (chip->isChecked() != on) chip->click(); // runs the real handler
+            act->setChecked(chip->isChecked());
+        });
+        QObject::connect(chip, &QPushButton::toggled, act, [act](bool on) {
+            if (act->isChecked() != on) act->setChecked(on);
+        });
+    };
+    addChipAction(m_btnTogglePeople);
+    addChipAction(m_btnToggleHouseholds);
+    addChipAction(m_btnToggleGroups);
+    m_btnViewMenu->setMenu(viewMenu);
+    row1->addWidget(m_btnViewMenu);
+
+    // Condition filters (Burnout/Isolated/Hygiene/Bridges/Dynasties) move to
+    // the Context Inspector side panel as side filters (user-approved regroup):
+    // widgets are reparented below when the filter card is built.
 
     m_btnToggleLayout = new QPushButton(" Force-Directed", this);
     m_btnToggleLayout->setIcon(IconManager::instance().getIcon("activity", QColor(), 14));
@@ -1114,15 +1141,53 @@ void GraphWidget::setupUI() {
     m_btnLegendToggle->setStyleSheet("font-size: 11px; padding: 5px 8px;");
     connect(m_btnLegendToggle, &QPushButton::clicked, this, &GraphWidget::onToggleLegend);
 
-    row2->addWidget(m_graphSearchEdit);
-    row2->addWidget(m_btnIsolatedBanner);
-    row2->addWidget(m_btnToggleLayout);
-    row2->addWidget(m_btnToggleFreeze);
-    row2->addWidget(m_btnToggleStatusCluster);
-    row2->addWidget(m_btnPathfind);
-    row2->addWidget(m_btnRunAudit);
-    row2->addWidget(m_btnExportPNG);
-    row2->addWidget(m_btnLegendToggle);
+    row1->addWidget(m_graphSearchEdit);
+
+    // Canvas tools live inside the "Tools" dropdown as mirrored actions with
+    // the same two-way sync; labels refresh from the live button text when
+    // the menu opens (Freeze/Force-Directed change their captions at runtime).
+    m_btnToolsMenu = new QToolButton(this);
+    m_btnToolsMenu->setText(" Tools");
+    m_btnToolsMenu->setToolTip("Canvas layout and analysis tools");
+    m_btnToolsMenu->setObjectName("secondaryBtn");
+    m_btnToolsMenu->setStyleSheet("font-size: 11px; padding: 5px 10px;");
+    m_btnToolsMenu->setPopupMode(QToolButton::InstantPopup);
+    QMenu* toolsMenu = new QMenu(m_btnToolsMenu);
+    const QList<QPair<QAction*, QPushButton*>> toolPairs = {
+        { toolsMenu->addAction("Force-Directed"), m_btnToggleLayout },
+        { toolsMenu->addAction("Freeze Layout"), m_btnToggleFreeze },
+        { toolsMenu->addAction("Cluster by Status"), m_btnToggleStatusCluster },
+        { toolsMenu->addAction("Pathfinder"), m_btnPathfind },
+        { toolsMenu->addAction("Audit Report"), m_btnRunAudit },
+        { toolsMenu->addAction("Export PNG"), m_btnExportPNG },
+        { toolsMenu->addAction("Legend"), m_btnLegendToggle },
+        { toolsMenu->addAction("Unconnected Members"), m_btnIsolatedBanner },
+    };
+    for (const auto& pair : toolPairs) {
+        QAction* act = pair.first;
+        QPushButton* btn = pair.second;
+        if (btn->isCheckable()) {
+            act->setCheckable(true);
+            act->setChecked(btn->isChecked());
+            QObject::connect(act, &QAction::toggled, btn, [btn, act](bool on) {
+                if (btn->isChecked() != on) btn->click();
+                act->setChecked(btn->isChecked());
+            });
+            QObject::connect(btn, &QPushButton::toggled, act, [act](bool on) {
+                if (act->isChecked() != on) act->setChecked(on);
+            });
+        } else {
+            QObject::connect(act, &QAction::triggered, btn, [btn]() { btn->click(); });
+        }
+    }
+    QObject::connect(toolsMenu, &QMenu::aboutToShow, toolsMenu, [toolPairs]() {
+        for (const auto& pair : toolPairs)
+            pair.first->setText(pair.second->text().trimmed());
+    });
+    m_btnToolsMenu->setMenu(toolsMenu);
+    row1->addWidget(m_btnToolsMenu);
+
+    // row2 retired: its buttons are hosted in the View/Tools dropdowns.
 
     topControlsLayout->addLayout(row1);
     topControlsLayout->addLayout(row2);
@@ -1254,6 +1319,29 @@ void GraphWidget::setupUI() {
     QVBoxLayout* dockLayout = new QVBoxLayout(m_detailsDock);
     dockLayout->setContentsMargins(10, 10, 10, 10);
     dockLayout->setSpacing(8);
+
+    // Canvas Filters (side filters, user-approved regroup): five condition
+    // chips in a fixed 2-row grid. Deliberately NOT a FlowLayout: the
+    // FlowLayout variant crashed here on MSVC (addChildWidget warning
+    // formatter on a dangling widget) while the plain-layout variant passes
+    // on both MSVC and GCC — root cause never fully isolated, so the
+    // deterministic layout wins. Chips keep their original handlers and
+    // m_filter*Active state.
+    {
+        QLabel* filterTitle = new QLabel("Canvas Filters", m_detailsDock);
+        filterTitle->setStyleSheet("font-size: 11px; font-weight: bold; color: palette(mid);");
+        dockLayout->addWidget(filterTitle);
+        QGridLayout* chipGrid = new QGridLayout();
+        chipGrid->setContentsMargins(0, 0, 0, 0);
+        chipGrid->setHorizontalSpacing(6);
+        chipGrid->setVerticalSpacing(4);
+        chipGrid->addWidget(m_btnToggleBurnout, 0, 0);
+        chipGrid->addWidget(m_btnToggleIsolation, 0, 1);
+        chipGrid->addWidget(m_btnToggleHygiene, 0, 2);
+        chipGrid->addWidget(m_btnToggleBridgeNodes, 1, 0);
+        chipGrid->addWidget(m_btnToggleFamilyDynasty, 1, 1);
+        dockLayout->addLayout(chipGrid);
+    }
 
     // Dock Header with Title and Collapse Toggle
     QHBoxLayout* dockHeader = new QHBoxLayout();
@@ -1414,8 +1502,15 @@ void GraphWidget::setupUI() {
         }
     });
 
-    m_dockTabs->addTab(m_hierarchyTab, "Ministry Tree");
-    m_dockTabs->setTabIcon(1, IconManager::instance().getIcon("folder-tree", tok.accentPrimary, 14));
+    m_hierarchyTabIndex = m_dockTabs->addTab(m_hierarchyTab, "Ministry Tree");
+    // Contextual: the tree tab is only meaningful in tree view; show it when
+    // the Ministry Tree button is used and hide it otherwise.
+    m_dockTabs->setTabVisible(m_hierarchyTabIndex, false);
+    connect(m_btnToggleHierarchyTree, &QPushButton::clicked, this, [this]() {
+        m_dockTabs->setTabVisible(m_hierarchyTabIndex, true);
+        m_dockTabs->setCurrentIndex(m_hierarchyTabIndex);
+    });
+    m_dockTabs->setTabIcon(m_hierarchyTabIndex, IconManager::instance().getIcon("folder-tree", tok.accentPrimary, 14));
     dockLayout->addWidget(m_dockTabs, 1);
 
     // Page 0: Person Node Inspector
@@ -1923,11 +2018,32 @@ void GraphWidget::refreshMinistryBranches() {
     m_cmbMinistryBranch->blockSignals(false);
 }
 
+void GraphWidget::updateHierarchyTabVisibility() {
+    if (!m_dockTabs || m_hierarchyTabIndex < 0) return;
+
+    // One rule for the tree tab: it exists while a ministry branch is scoped
+    // (the layout toggle already refuses the tree layout without one) or while
+    // the canvas is actually drawn as a tree. Anything else would leave a tree
+    // panel sitting beside a canvas that is not a tree.
+    const bool showTab = (m_selectedMinistryParentId > 0) || (m_layoutMode == TreeHierarchy);
+    m_dockTabs->setTabVisible(m_hierarchyTabIndex, showTab);
+
+    // A hidden tab must never stay current, or the dock shows a page with no
+    // tab to navigate back from. Inspector is tab 0.
+    if (!showTab && m_dockTabs->currentIndex() == m_hierarchyTabIndex)
+        m_dockTabs->setCurrentIndex(0);
+}
+
 void GraphWidget::onMinistryBranchChanged(int) {
     m_selectedMinistryParentId = m_cmbMinistryBranch->currentData().toInt();
     onFilterToggled();
     refreshHierarchyTree();
-    if (m_dockTabs) m_dockTabs->setCurrentWidget(m_hierarchyTab);
+    updateHierarchyTabVisibility();
+
+    // Picking a branch is a request to see that branch's tree, so bring the tab
+    // into view. The dock's own collapsed state is left as the user set it.
+    if (m_selectedMinistryParentId > 0 && m_dockTabs && m_hierarchyTabIndex >= 0)
+        m_dockTabs->setCurrentWidget(m_hierarchyTab);
 }
 
 void GraphWidget::onSceneSelectionChanged() {
@@ -2538,6 +2654,9 @@ void GraphWidget::onToggleLayoutMode() {
             resumePhysics();
         }
     }
+
+    // Keep the tree tab in step with the layout.
+    updateHierarchyTabVisibility();
 }
 
 void GraphWidget::updateCanvasEmptyState() {
