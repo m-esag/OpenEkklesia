@@ -7,6 +7,7 @@
 #include <QMenu>
 #include <QToolButton>
 #include "../../common/emptystateoverlay.h"
+#include "apptranslator.h"
 #include "../database/databasemanager.h"
 #include "matchdialog.h"
 #include <QApplication>
