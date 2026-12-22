@@ -1,5 +1,6 @@
 #include "traymanager.h"
 #include "appsettings.h"
+#include "apptranslator.h"
 
 #include <QAction>
 #include <QApplication>
@@ -60,6 +61,11 @@ bool TrayManager::initialize() {
     m_timer->setInterval(15 * 60 * 1000);
 
     m_tray->show();
+    // Note (documented in SECURITY.md): the tray initializes before
+    // promptLogin(), so with tray/pastoralFollowUps opted in, reminders can
+    // appear here before anyone signs in and during Guest sessions. Member
+    // names in pastoral reminders are count-only unless
+    // tray/pastoralNames is enabled (default off).
     m_timer->start();
     refreshReminders();
     return true;
@@ -74,25 +80,25 @@ bool TrayManager::loadConfig() {
 
 void TrayManager::buildMenu() {
     m_menu = new QMenu();
-    m_show = m_menu->addAction("Show OpenEkklesia");
+    m_show = m_menu->addAction(AppTranslator::t("Show OpenEkklesia"));
     connect(m_show, &QAction::triggered, this, &TrayManager::showMainWindow);
 
     m_menu->addSeparator();
-    m_upcomingMenu = m_menu->addMenu("Coming up");
+    m_upcomingMenu = m_menu->addMenu(AppTranslator::t("Coming up"));
     rebuildUpcomingMenu();
 
     m_menu->addSeparator();
-    m_refresh = m_menu->addAction("Refresh Reminders");
+    m_refresh = m_menu->addAction(AppTranslator::t("Refresh Reminders"));
     connect(m_refresh, &QAction::triggered, this, &TrayManager::refreshReminders);
 
     m_menu->addSeparator();
-    m_toggle = m_menu->addAction("Disable Reminder Notifications");
+    m_toggle = m_menu->addAction(AppTranslator::t("Disable Reminder Notifications"));
     m_toggle->setCheckable(true);
     m_toggle->setChecked(!m_enabled);
     connect(m_toggle, &QAction::triggered, this, &TrayManager::toggleEnabled);
 
     m_menu->addSeparator();
-    m_quit = m_menu->addAction("Quit OpenEkklesia");
+    m_quit = m_menu->addAction(AppTranslator::t("Quit OpenEkklesia"));
     connect(m_quit, &QAction::triggered, this, &TrayManager::quit);
 }
 
@@ -288,6 +294,7 @@ void TrayManager::notifyReminders(const QList<Reminder>& reminders) {
     const QDateTime now = QDateTime::currentDateTime();
     int leadMinutes = qMax(1, m_leadMinutes);
     QStringList dueMessages;
+    int pastoralDue = 0;
     for (const Reminder& reminder : reminders) {
         if (!reminder.dueAt.isValid())
             continue;
@@ -305,6 +312,18 @@ void TrayManager::notifyReminders(const QList<Reminder>& reminders) {
         if (m_notified.contains(key))
             continue;
 
+        // With tray/pastoralNames off (default), pastoral follow-ups are
+        // summarized count-only: care-related names must not persist in
+        // the OS notification center / lock screen.
+        if (reminder.type == "pastoral_followup"
+            && !AppSettings().value("tray/pastoralNames", false).toBool()) {
+            ++pastoralDue;
+            if (m_notified.size() > 300)
+                m_notified.clear();
+            m_notified.insert(key);
+            continue;
+        }
+
         const int minutes = static_cast<int>(now.secsTo(reminder.dueAt) / 60.0);
         QString eta;
         if (minutes <= 0)
@@ -320,14 +339,18 @@ void TrayManager::notifyReminders(const QList<Reminder>& reminders) {
         m_notified.insert(key);
     }
 
+    if (pastoralDue > 0) {
+        m_tray->showMessage(AppTranslator::t("OpenEkklesia Reminder"),
+                            AppTranslator::t("%1 pastoral follow-up(s) due").arg(pastoralDue),
+                            QSystemTrayIcon::Information, 5000);
+    }
+
     if (dueMessages.isEmpty())
         return;
 
-    QString title = "OpenEkklesia Reminder";
-    if (dueMessages.size() == 1)
-        title = "OpenEkklesia Reminder";
-    else
-        title = QString("OpenEkklesia - %1 reminders").arg(dueMessages.size());
+    QString title = AppTranslator::t("OpenEkklesia Reminder");
+    if (dueMessages.size() > 1)
+        title = AppTranslator::t("OpenEkklesia - %1 reminders").arg(dueMessages.size());
     m_tray->showMessage(title, dueMessages.join("\n"),
                         QSystemTrayIcon::Information, 5000);
 }
@@ -361,6 +384,26 @@ void TrayManager::notifyDailyDigest(const QList<Reminder>& reminders) {
     if (now.time() < QTime(6, 0))
         return;
 
+    const QString text = digestText(reminders, now,
+                                    settings.value("tray/pastoralNames", false).toBool());
+    if (text.isEmpty())
+        return; // a quiet week should not cost anybody a toast
+
+    const int split = text.indexOf('\n');
+    const QString title = split >= 0 ? text.left(split) : text;
+    const QString body = split >= 0 ? text.mid(split + 1) : QString();
+
+    m_tray->showMessage(title, body, QSystemTrayIcon::Information, 10000);
+    settings.setValue("tray/lastDigestAt", now.toSecsSinceEpoch());
+}
+
+// Builds the daily digest ("title" first line, body lines after) from the
+// collected reminders. Static and side-effect-free so the suite can assert
+// on the exact text: with tray/pastoralNames off (default), pastoral
+// follow-ups appear as a count/summary line without member names, because
+// the digest persists in the OS notification center / lock screen.
+QString TrayManager::digestText(const QList<Reminder>& reminders,
+                                const QDateTime& now, bool pastoralNames) {
     const QDate today = now.date();
     const QDate tomorrow = today.addDays(1);
     const QDateTime staleCutoff = now.addSecs(-60 * 60);
@@ -373,6 +416,10 @@ void TrayManager::notifyDailyDigest(const QList<Reminder>& reminders) {
     QStringList todayItems;
     QStringList tomorrowItems;
     int laterThisWeek = 0;
+    int pastoralToday = 0;
+    int pastoralTomorrow = 0;
+    int pastoralLater = 0;
+    int pastoralTotal = 0;
 
     for (const Reminder& r : sorted) {
         if (!r.dueAt.isValid())
@@ -382,10 +429,18 @@ void TrayManager::notifyDailyDigest(const QList<Reminder>& reminders) {
         const bool allDay = (r.dueAt.time() == QTime(0, 0));
         if (!allDay && r.dueAt < staleCutoff)
             continue;
-        const QString label = allDay
-            ? r.title
-            : r.dueAt.toString("HH:mm") + "  " + r.title;
         const QDate dueDate = r.dueAt.date();
+        const bool pastoral = (r.type == "pastoral_followup") && !pastoralNames;
+        const QString label = pastoral
+            ? QString()
+            : (allDay ? r.title
+                      : r.dueAt.toString("HH:mm") + "  " + r.title);
+        if (pastoral) {
+            if (dueDate <= today) ++pastoralToday;
+            else if (dueDate == tomorrow) ++pastoralTomorrow;
+            else ++pastoralLater;
+            continue;
+        }
         if (dueDate <= today)
             todayItems << label;
         else if (dueDate == tomorrow)
@@ -394,39 +449,44 @@ void TrayManager::notifyDailyDigest(const QList<Reminder>& reminders) {
             ++laterThisWeek;
     }
 
-    if (todayItems.isEmpty() && tomorrowItems.isEmpty() && laterThisWeek == 0)
-        return; // a quiet week should not cost anybody a toast
+    if (todayItems.isEmpty() && tomorrowItems.isEmpty()
+        && laterThisWeek == 0 && pastoralTotal == 0)
+        return QString(); // a quiet week should not cost anybody a toast
 
     QStringList body;
     const int shownToday = qMin(todayItems.size(), 3);
     if (!todayItems.isEmpty()) {
-        body << QString("Today (%1):").arg(todayItems.size());
+        body << AppTranslator::t("Today (%1):").arg(todayItems.size());
         for (int i = 0; i < shownToday; ++i)
             body << "  " + todayItems.at(i);
         if (todayItems.size() > shownToday)
-            body << QString("  and %1 more").arg(todayItems.size() - shownToday);
+            body << QString("  ") + AppTranslator::t("and %1 more").arg(todayItems.size() - shownToday);
     }
     const int shownTomorrow = qMin(tomorrowItems.size(), 2);
     if (!tomorrowItems.isEmpty()) {
-        body << QString("Tomorrow (%1):").arg(tomorrowItems.size());
+        body << AppTranslator::t("Tomorrow (%1):").arg(tomorrowItems.size());
         for (int i = 0; i < shownTomorrow; ++i)
             body << "  " + tomorrowItems.at(i);
         if (tomorrowItems.size() > shownTomorrow)
-            body << QString("  and %1 more").arg(tomorrowItems.size() - shownTomorrow);
+            body << QString("  ") + AppTranslator::t("and %1 more").arg(tomorrowItems.size() - shownTomorrow);
     }
     if (laterThisWeek > 0)
-        body << QString("%1 more in the next 7 days").arg(laterThisWeek);
+        body << AppTranslator::t("%1 more in the next 7 days").arg(laterThisWeek);
+    pastoralTotal = pastoralToday + pastoralTomorrow + pastoralLater;
+    if (pastoralTotal > 0)
+        body << AppTranslator::t("%1 pastoral follow-up(s) due").arg(pastoralTotal);
 
     QString title;
     if (!todayItems.isEmpty())
-        title = QString("OpenEkklesia - %1 today").arg(todayItems.size());
+        title = AppTranslator::t("OpenEkklesia - %1 today").arg(todayItems.size());
     else if (!tomorrowItems.isEmpty())
-        title = QString("OpenEkklesia - %1 tomorrow").arg(tomorrowItems.size());
+        title = AppTranslator::t("OpenEkklesia - %1 tomorrow").arg(tomorrowItems.size());
+    else if (pastoralTotal > 0)
+        title = AppTranslator::t("%1 pastoral follow-up(s) due").arg(pastoralTotal);
     else
-        title = "OpenEkklesia - this week";
+        title = AppTranslator::t("OpenEkklesia - this week");
 
-    m_tray->showMessage(title, body.join("\n"), QSystemTrayIcon::Information, 10000);
-    settings.setValue("tray/lastDigestAt", now.toSecsSinceEpoch());
+    return title + "\n" + body.join("\n");
 }
 
 void TrayManager::rebuildUpcomingMenu() {
@@ -435,8 +495,8 @@ void TrayManager::rebuildUpcomingMenu() {
     m_upcomingMenu->clear();
 
     if (m_lastReminders.isEmpty()) {
-        m_upcomingMenu->setTitle("Coming up");
-        QAction* empty = m_upcomingMenu->addAction("Nothing scheduled in the next 7 days");
+        m_upcomingMenu->setTitle(AppTranslator::t("Coming up"));
+        QAction* empty = m_upcomingMenu->addAction(AppTranslator::t("Nothing scheduled in the next 7 days"));
         empty->setEnabled(false);
         return;
     }

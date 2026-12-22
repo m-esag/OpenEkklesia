@@ -4832,6 +4832,31 @@ bool trayCreateSchemaIn(const QSqlDatabase& target, const QSqlDatabase& live)
     return true;
 }
 
+// digestText() must respect tray/pastoralNames: OFF (default) = pastoral
+// follow-ups summarized count-only with no member names; ON = names listed.
+bool test_trayDigestPastoralNames() {
+    const QDateTime now = QDateTime::currentDateTime().addSecs(3600);
+    QList<Reminder> reminders;
+    reminders.append({"service", 1, "Morning Worship", now});
+    reminders.append({"pastoral_followup", 7, "Grief visit - Jane Doe",
+                      now.addSecs(7200)});
+
+    // OFF (default): the pastoral item is a count/summary, name hidden.
+    const QString off = TrayManager::digestText(reminders, now, false);
+    CHECK(off.contains("pastoral follow-up(s) due"));
+    CHECK(!off.contains("Jane Doe"));
+    CHECK(off.contains("Morning Worship")); // non-pastoral items keep names
+
+    // ON: names included like every other item.
+    const QString on = TrayManager::digestText(reminders, now, true);
+    CHECK(on.contains("Jane Doe"));
+    CHECK(!on.contains("pastoral follow-up(s) due"));
+
+    // Quiet week: no reminders -> empty text (no toast).
+    CHECK(TrayManager::digestText({}, now, false).isEmpty());
+    return true;
+}
+
 bool test_trayCollectReminders() {
     // The five scope flags live in the process-wide settings store, which
     // earlier tests may already have written to. Remember what was there,
@@ -5427,6 +5452,7 @@ int main(int argc, char** argv) {
         {"es_dictionary_validity", test_esDictionaryValidity},
         {"setup_wizard_language_persists", test_setupWizardLanguagePersists},
         {"tray_collect_reminders", test_trayCollectReminders},
+        {"tray_digest_pastoral_names", test_trayDigestPastoralNames},
         {"settings_corrupt_store_quarantined", test_settingsCorruptStoreQuarantined},
         {"settings_legacy_store_migration", test_settingsLegacyStoreMigration},
     };

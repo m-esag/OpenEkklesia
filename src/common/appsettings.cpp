@@ -171,6 +171,23 @@ private:
     // leave an empty settings.json behind.
     void importLegacy() const
     {
+        // Explicit INI (suite + manual recovery) always wins — importing a
+        // file the user named by hand is intentional on any flavor, portable
+        // included.
+        const bool explicitIni =
+            !qEnvironmentVariableIsEmpty("OPENEKKLESIA_LEGACY_SETTINGS_INI");
+
+        // Portable/USB runs never import the HOST machine's native store: it
+        // belongs to the host, and copying it onto removable media would
+        // propagate machine-local preferences (including Planning Center
+        // credentials) without the user asking (P2, pastoral handoff review
+        // — commit 8d573c1's message already claimed this exclusion).
+#if defined(Q_OS_WIN) || defined(Q_OS_MAC)
+        const QString portableMarker =
+            QCoreApplication::applicationDirPath() + "/.portable";
+        if (!explicitIni && QFile::exists(portableMarker))
+            return;
+#endif
         const std::unique_ptr<QSettings> legacy = legacySettingsSource();
         if (!legacy)
             return;
@@ -178,6 +195,11 @@ private:
         const QStringList legacyKeys = legacy->allKeys();
         int imported = 0;
         for (const QString& key : legacyKeys) {
+            // Credentials are machine-local too: Planning Center API keys
+            // must never ride along with an imported preference set, on any
+            // flavor of build.
+            if (key.startsWith(QStringLiteral("pco/"), Qt::CaseInsensitive))
+                continue;
             const QVariant v = legacy->value(key);
             if (!v.isValid())
                 continue;
@@ -188,7 +210,8 @@ private:
             return;
 
         qInfo() << "AppSettings: imported" << imported
-                << "preference(s) from the legacy QSettings store into" << m_path;
+                << "preference(s) from the legacy QSettings store into" << m_path
+                << "(pco/* credential keys excluded)";
         save();
     }
 

@@ -32,13 +32,29 @@ to that reality:
   check-in; false attendance records are an accepted operational risk, and
   attendance history can be corrected by an admin.
 - **Pastoral notes are visible to every signed-in role** (Admin, Pastor,
-  Finance, Guest). Roles gate *editing*, not reading: the Admin Notes field
-  on a member profile (care notes, prayer needs, counseling context) is
+  Finance, Guest read-only). Roles gate *editing*, not reading: the Admin Notes
+  field on a member profile (care notes, prayer needs, counseling context) is
   intentionally readable by anyone who has signed in, on the model that
   anyone trusted with a church laptop is trusted with its records. The
   free-text notes are export-safe (never included in vCard/CSV exports).
-  If a deployment ever needs per-role note confidentiality, this is the
-  decision to revisit.
+- **The tray can surface care reminders before sign-in and in Guest
+  sessions.** Pastoral tray reminders are off by default
+  (`tray/pastoralFollowUps`), but when a church opts in, follow-ups appear in
+  the tray menu, toasts, and the daily digest **while the login dialog is
+  still up and during Guest sessions**, because the tray initializes before
+  sign-in. By default (`tray/pastoralNames`, off) those reminders show a
+  count only — "2 pastoral follow-up(s) due" — with member names hidden;
+  enabling "Show member names in pastoral reminders" in Settings → Kiosk &
+  Nursery Security puts member names into the tray, toasts, and the lock
+  screen.
+- **Who can see what — review before relying on care notes.** If a computer
+  is shared (office counter, nursery station), any signed-in role can read
+  pastoral notes, and Guest needs no PIN at all beyond entry. Churches that
+  keep confidential care notes should either restrict physical access to the
+  machine, review which roles use it, or both.
+
+If a deployment ever needs per-role note confidentiality or pre-auth tray
+suppression, those are the decisions to revisit.
 
 ## Supported versions
 

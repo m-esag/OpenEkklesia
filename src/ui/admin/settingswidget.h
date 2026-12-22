@@ -151,6 +151,7 @@ private:
     // --- Page 7: Kiosk & Nursery Security ---
     QSpinBox* m_spnKioskTimeout;
     QCheckBox* m_chkKioskRequirePin;
+    QCheckBox* m_chkPastoralNames = nullptr;
 
     // --- Page 8: Data & Backup ---
     QLabel* m_lblDbPath;

@@ -793,6 +793,33 @@ void SettingsWidget::setupUI() {
     formKiosk->addRow("Nursery Guardian Release Mode:", m_chkKioskRequirePin);
 
     layKiosk->addWidget(grpKiosk);
+
+    // -------------------------------------------------------------
+    // Tray Reminders & Notifications
+    // -------------------------------------------------------------
+    QGroupBox* grpTray = new QGroupBox("Tray Reminders & Notifications", pageKiosk);
+    QVBoxLayout* layTray = new QVBoxLayout(grpTray);
+    layTray->setSpacing(8);
+
+    QLabel* lblTrayExplain = new QLabel(
+        "OpenEkklesia can remind you about upcoming services, events, tasks and "
+        "pastoral follow-ups from the system tray. The tray is available before "
+        "sign-in and in Guest sessions, so anyone at this computer can read what "
+        "it shows. Review who uses this computer before relying on it for "
+        "confidential care reminders.", grpTray);
+    lblTrayExplain->setWordWrap(true);
+    lblTrayExplain->setStyleSheet("color: palette(placeholderText); font-size: 12px;");
+    layTray->addWidget(lblTrayExplain);
+
+    // Default OFF: pastoral follow-ups appear as a count/summary ("2 pastoral
+    // follow-up(s) due") without member names, because tray notifications
+    // persist on the lock screen. Enabling this shows member names.
+    m_chkPastoralNames = new QCheckBox(
+        "Show member names in pastoral reminders (names can appear on the lock screen)", grpTray);
+    layTray->addWidget(m_chkPastoralNames);
+    layTray->addStretch();
+
+    layKiosk->addWidget(grpTray);
     layKiosk->addStretch();
     scrollKiosk->setWidget(pageKiosk);
     m_stackPages->addWidget(scrollKiosk);
@@ -1342,6 +1369,7 @@ void SettingsWidget::setupUI() {
     connect(m_chkGraphPhysicsDamping, &QCheckBox::toggled, this, trackChanges);
     connect(m_spnKioskTimeout, QOverload<int>::of(&QSpinBox::valueChanged), this, trackChanges);
     connect(m_chkKioskRequirePin, &QCheckBox::toggled, this, trackChanges);
+    connect(m_chkPastoralNames, &QCheckBox::toggled, this, &SettingsWidget::onMarkDirty);
     connect(m_cmbAutoBackupSchedule, QOverload<int>::of(&QComboBox::currentIndexChanged), this, trackChanges);
     connect(m_spnBackupRetention, QOverload<int>::of(&QSpinBox::valueChanged), this, trackChanges);
     connect(m_spnAuditRetention, QOverload<int>::of(&QSpinBox::valueChanged), this, trackChanges);
@@ -1640,6 +1668,7 @@ void SettingsWidget::loadSettings() {
 
     m_spnKioskTimeout->setValue(s.value("kioskTimeoutSeconds", 45).toInt());
     m_chkKioskRequirePin->setChecked(s.value("kioskRequirePin", true).toBool());
+    m_chkPastoralNames->setChecked(s.value("tray/pastoralNames", false).toBool());
 
     int schedIdx = m_cmbAutoBackupSchedule->findData(s.value("autoBackupSchedule", "weekly").toString());
     if (schedIdx >= 0) m_cmbAutoBackupSchedule->setCurrentIndex(schedIdx);
@@ -1741,6 +1770,7 @@ void SettingsWidget::saveSettings() {
 
     s.setValue("kioskTimeoutSeconds", m_spnKioskTimeout->value());
     s.setValue("kioskRequirePin", m_chkKioskRequirePin->isChecked());
+    s.setValue("tray/pastoralNames", m_chkPastoralNames->isChecked());
 
     s.setValue("autoBackupSchedule", m_cmbAutoBackupSchedule->currentData().toString());
     s.setValue("backupRetentionCount", m_spnBackupRetention->value());

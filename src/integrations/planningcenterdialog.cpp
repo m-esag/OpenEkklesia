@@ -1,4 +1,5 @@
 #include "planningcenterdialog.h"
+#include "../common/apptranslator.h"
 #include "appsettings.h"
 #include "../ui/core/iconmanager.h"
 #include <QVBoxLayout>
@@ -146,7 +147,7 @@ void PlanningCenterDialog::setImportBusy(bool busy) {
     if (!m_btnImport) return;
     if (busy) {
         m_btnImport->setEnabled(false);
-        m_btnImport->setText("Importing…");
+        m_btnImport->setText(AppTranslator::t("Importing…"));
     } else {
         m_btnImport->setEnabled(true);
         m_btnImport->setText(m_importButtonText);

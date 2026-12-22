@@ -803,6 +803,19 @@ QString UserManualDialog::getFullManualHtml() {
     <li><b>Data page:</b> auto-backup schedule, snapshot retention, and the displayed database + settings.json paths.</li>
 </ul>
 
+<h3>Who can see what (important for care notes)</h3>
+<p>Roles limit <b>editing</b>, not reading: every signed-in role (Admin, Pastor,
+Finance, Guest read-only) can read the confidential <b>Admin Notes</b> on a
+member profile, and Guest sessions need no PIN beyond entry. The system tray
+is also available before sign-in. Pastoral tray reminders are <b>off by
+default</b>; if you enable them, follow-ups appear in the tray and
+notifications with <b>member names hidden</b> (shown as a count, e.g. "2
+pastoral follow-up(s) due") unless you turn on "Show member names in pastoral
+reminders" in Settings &rarr; Kiosk &amp; Nursery Security. If this computer is
+shared, review who uses it before keeping confidential care notes here, and
+prefer disk encryption (BitLocker/LUKS) for protection of the database file
+itself.</p>
+
 <h3>Where your data lives</h3>
 <ul>
     <li><b>Installed flavor:</b> %APPDATA%\OpenEkklesia (database + settings.json + backups/).</li>

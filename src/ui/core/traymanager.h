@@ -32,6 +32,12 @@ public:
     ~TrayManager() override;
 
     bool initialize();
+    // Builds the daily digest text ("title" first line, body after) for the
+    // given reminders. Static/side-effect-free; empty string on a quiet week.
+    // With pastoralNames=false (default) pastoral follow-ups appear as a
+    // count/summary without member names.
+    static QString digestText(const QList<Reminder>& reminders,
+                              const QDateTime& now, bool pastoralNames);
     static bool isSystemTrayAvailable();
 
     void refreshReminders();
