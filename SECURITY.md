@@ -31,6 +31,14 @@ to that reality:
   or barcode. The kiosk is designed for unsupervised, low-friction nursery
   check-in; false attendance records are an accepted operational risk, and
   attendance history can be corrected by an admin.
+- **Pastoral notes are visible to every signed-in role** (Admin, Pastor,
+  Finance, Guest). Roles gate *editing*, not reading: the Admin Notes field
+  on a member profile (care notes, prayer needs, counseling context) is
+  intentionally readable by anyone who has signed in, on the model that
+  anyone trusted with a church laptop is trusted with its records. The
+  free-text notes are export-safe (never included in vCard/CSV exports).
+  If a deployment ever needs per-role note confidentiality, this is the
+  decision to revisit.
 
 ## Supported versions
 
