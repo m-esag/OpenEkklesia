@@ -64,3 +64,8 @@ dist-windows/
 
 # Linux AppImage deliverable folder
 dist-linux/
+
+# developer/ASan build dirs
+build-dev2/
+build-dev3/
+build-asan/
