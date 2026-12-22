@@ -384,6 +384,7 @@ private:
     GraphCanvasView* m_canvasView = nullptr;
     QToolButton* m_btnViewMenu = nullptr;
     QToolButton* m_btnToolsMenu = nullptr;
+    QToolButton* m_btnSearchIcon = nullptr;
     int m_hierarchyTabIndex = -1;
     QLabel* m_canvasEmptyLabel = nullptr;
     void updateCanvasEmptyState();

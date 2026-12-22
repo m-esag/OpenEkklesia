@@ -1151,6 +1151,23 @@ void GraphWidget::setupUI() {
     m_graphSearchEdit->setFixedWidth(130);
     m_graphSearchEdit->setStyleSheet("font-size: 11px; padding: 4px;");
     connect(m_graphSearchEdit, &QLineEdit::textChanged, this, &GraphWidget::onGraphSearchChanged);
+    // Compact state: the search field collapses to an icon (Ctrl+K covers
+    // global search; this toggles the graph-local filter field).
+    m_graphSearchEdit->hide();
+    m_btnSearchIcon = new QToolButton(this);
+    m_btnSearchIcon->setIcon(IconManager::instance().getIcon("search", QColor(), 14));
+    m_btnSearchIcon->setToolTip(AppTranslator::t("Search graph"));
+    m_btnSearchIcon->setObjectName("secondaryBtn");
+    m_btnSearchIcon->setStyleSheet("font-size: 11px; padding: 5px 8px;");
+    connect(m_btnSearchIcon, &QToolButton::clicked, this, [this]() {
+        if (m_graphSearchEdit->isVisible()) {
+            m_graphSearchEdit->clear();
+            m_graphSearchEdit->hide();
+        } else {
+            m_graphSearchEdit->show();
+            m_graphSearchEdit->setFocus();
+        }
+    });
 
     m_btnPathfind = new QPushButton(" Pathfinder", this);
     m_btnPathfind->setIcon(IconManager::instance().getIcon("search", QColor(), 14));
@@ -1175,7 +1192,12 @@ void GraphWidget::setupUI() {
     m_btnLegendToggle->setObjectName("secondaryBtn");
     m_btnLegendToggle->setStyleSheet("font-size: 11px; padding: 5px 8px;");
     connect(m_btnLegendToggle, &QPushButton::clicked, this, &GraphWidget::onToggleLegend);
+    // Widget form retired: Legend lives in the Tools dropdown (mirrored
+    // action). The bare button overlapped the ministry combo in the
+    // FlowLayout rows (user-reported) and is kept only as the action target.
+    m_btnLegendToggle->hide();
 
+    row1->addWidget(m_btnSearchIcon);
     row1->addWidget(m_graphSearchEdit);
 
     // Canvas tools live inside the "Tools" dropdown as mirrored actions with
