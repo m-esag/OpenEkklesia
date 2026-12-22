@@ -56,6 +56,41 @@
 // corrupted the heap (detected later in QStyleSheetStyle per-object cache
 // frees — dozens of SIGABRTs on teardown and a corrupted scene BSP tree
 // that rendered the graph blank).
+// RAII busy state for the blocking layout passes (loadGraph, mode changes):
+// holds a wait cursor and disables the Force-Directed button with a
+// 'Working...' label for the duration; restores label/enabled/cursor on
+// scope exit so a failed or early-returning pass cannot strand the state.
+// Deliberately no event-loop pumping (animation-free policy) and no
+// processEvents() re-entry.
+class LayoutBusyGuard {
+public:
+    explicit LayoutBusyGuard(QPushButton* modeButton)
+        : m_button(modeButton)
+        , m_savedText(m_button ? m_button->text() : QString())
+        , m_savedEnabled(m_button ? m_button->isEnabled() : false)
+    {
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        if (m_button) {
+            m_button->setEnabled(false);
+            m_button->setText(" Working...");
+            m_button->repaint();
+        }
+    }
+    ~LayoutBusyGuard() {
+        if (m_button) {
+            m_button->setText(m_savedText);
+            m_button->setEnabled(m_savedEnabled);
+        }
+        QApplication::restoreOverrideCursor();
+    }
+    LayoutBusyGuard(const LayoutBusyGuard&) = delete;
+    LayoutBusyGuard& operator=(const LayoutBusyGuard&) = delete;
+private:
+    QPushButton* m_button;
+    QString m_savedText;
+    bool m_savedEnabled;
+};
+
 static void clearLayoutRecursively(QLayout* layout) {
     if (!layout) return;
     while (QLayoutItem* item = layout->takeAt(0)) {
@@ -2616,6 +2651,10 @@ void GraphWidget::onToggleLegend() {
 }
 
 void GraphWidget::onToggleLayoutMode() {
+    // Cursor-only here: the button label is the mode status ('Tree
+    // Org-Chart' / 'Clustered' / 'Force-Directed') and must stay accurate.
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    struct CursorRestore { ~CursorRestore() { QApplication::restoreOverrideCursor(); } } cursorRestore;
     const ThemeTokens tokLay = ThemeManager::instance().currentTokens();
     if (m_selectedMinistryParentId > 0) {
         if (m_layoutMode == ForceDirected) {
@@ -2668,6 +2707,7 @@ void GraphWidget::updateCanvasEmptyState() {
 }
 
 void GraphWidget::loadGraph() {
+    LayoutBusyGuard layoutBusy(m_btnToggleLayout);
     m_selectedNodeForDetails = nullptr;
     m_selectedEdgeForDetails = nullptr;
     m_pathStartNode = nullptr;
