@@ -1,3 +1,67 @@
+# Release Notes — OpenEkklesia 26.12.14
+
+**Tag:** `v26.12.14`
+**Date:** 2026-12-22
+**Status:** Pre-release. First release under **date-based versioning**
+(`vYY.MM.DD` — this release: December 14, 2026 numbering; tagged at final
+build on Dec 22). The 0.x scheme is retired; stability is signaled by the
+GitHub pre-release flag.
+
+## Highlights since v0.8.8
+
+### Graph toolbar regroup
+- Two cluttered toolbar rows replaced: entity scope chips (People /
+  Households / Groups) moved into a **View** multi-select dropdown; canvas
+  tools (Pan, Force-Directed, Freeze, Cluster, Pathfinder, Audit, Export,
+  Legend, Unconnected) into a **Tools** dropdown; the five condition filters
+  (Burnout / Isolated / Hygiene / Bridges / Dynasties) became side filters in
+  the Context Inspector dock. Fixed mid-word button clipping at narrow
+  window widths and a fixed the duplicate-tree rendering bug.
+- **Ministry Tree tab is contextual** — appears only when you use the
+  Ministry Tree view.
+- Fixed a Windows-only crash in the new toolbar (documented postmortem in
+  the commit; graph worked on Linux throughout).
+
+### Tray privacy
+- New setting **tray/pastoralNames** (default OFF): pastoral follow-ups
+  appear as a count/summary — "2 pastoral follow-up(s) due" — in toasts and
+  the daily digest, with member names hidden. ON restores names. (Tray
+  notifications persist on the lock screen; see SECURITY.md.)
+- Settings → Kiosk & Nursery Security gains a **Tray Reminders &
+  Notifications** section documenting the tray's pre-sign-in and Guest
+  visibility, with the plain-language control.
+
+### Data hygiene
+- Portable/USB builds no longer import the host machine's legacy QSettings
+  preferences (they previously could carry Planning Center credentials onto
+  removable media); `pco/*` credential keys never import on any flavor.
+- Restore-from-backup now rejects any SQLite file whose schema version is
+  outside the supported range, before touching the live database.
+- Vault document open/export/delete paths are containment-checked against
+  the vault directory.
+- Care-note visibility policy documented in SECURITY.md and the manual:
+  notes are readable by every signed-in role by design; export safety
+  guaranteed (never in vCard/CSV).
+
+### UI polish
+- **Busy indicators**: wait cursor + disabled/relabelled buttons around
+  Planning Center imports, database backup/restore, graph reloads, and
+  layout-mode switches. No animations (by policy).
+- **Empty states** across nine modules — each teaches the next action
+  ("No members yet — Add Person (Ctrl+N)…"), no blank voids.
+- **Currency columns right-aligned** in Giving ledgers.
+- Ctrl+K palette now renders reliably (fixed a lingering-opacity bug that
+  blanked the dialog) and shows **instantly** — the app is animation-free
+  by policy.
+- Groups tree duplicate-render bug fixed; graph hover-card clipping fixed;
+  database-error dialog reports the real error text and attempted path.
+
+### Versioning
+- Date-based versioning (CalVer) is live: `vYY.MM.DD`. The 0.x scheme is
+  retired. About dialog shows the version plus a git build identifier.
+
+---
+
 # Release Notes — OpenEkklesia v0.8.8
 
 **Tag:** `v0.8.8`
