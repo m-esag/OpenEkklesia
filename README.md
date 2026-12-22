@@ -1,20 +1,27 @@
 # ⛪ OpenEkklesia — Modern Church Management System (ChMS)
 
-> **Version `0.8.5-rc1` — release candidate.** Offline-first desktop for 1–2 admins.
-> No encryption, tax/IRS compliance, or WCAG AAA claims — see in-app manual
-> (current-product only) and `NOTES.md` for the roadmap.
+> **Current release: `v26.12.14` (14 December 2026).** Versions follow CalVer
+> `YY.MM.DD` — a version number is a release date, not a sequence. Offline-first
+> desktop for 1–2 admins.
+> No encryption, tax/IRS compliance, or WCAG AAA claims — `SECURITY.md` is
+> authoritative on scope; the in-app manual documents the current product only,
+> and `NOTES.md` holds the roadmap.
 
 OpenEkklesia is a modern, high-performance C++20 / Qt6 desktop software application designed for church administration, congregation management, financial accounting, worship service planning, and pastoral care tracking.
+
+OpenEkklesia is one of the only open-source church management systems that runs **fully offline as a native desktop app** — no server, no hosting, no telemetry, and pastoral records never leave the machine. The current wave of open-source ChMS projects is web-based or self-hosted; OpenEkklesia is a local application a small church can run on one laptop.
 
 ## 📦 Downloads
 
 Prebuilt, self-contained artifacts are attached to each
-[GitHub Release](../../releases) — no development tools needed to run the app:
+[GitHub Release](../../releases) — no development tools needed to run the app.
+The `v26.12.14` release page is being finalized; these are the artifact names
+that ship:
 
 | Platform | Artifact | Notes |
 |---|---|---|
-| Windows 10+ (x64) | `OpenEkklesia-<version>-win64-setup.exe` | Installer with Start Menu shortcut + uninstaller; data in `%APPDATA%\OpenEkklesia` |
-| Windows 10+ (x64) | `OpenEkklesia-<version>-win64-portable.zip` | No install; extract and run. Keep the folder together — the exe needs its Qt DLLs |
+| Windows 10+ (x64) | `OpenEkklesia-26.12.14-win64-setup.exe` | Installer with Start Menu shortcut + uninstaller; data in `%APPDATA%\OpenEkklesia` |
+| Windows 10+ (x64) | `OpenEkklesia-26.12.14-win64-portable.zip` | No install; extract and run. Keep the folder together — the exe needs its Qt DLLs |
 | Linux (x86_64) | `OpenEkklesia-x86_64.AppImage` | glibc ≥ 2.35 (Ubuntu 22.04+, Fedora 36+, Mint 21+). Mark executable and run |
 
 Artifacts are unsigned; Windows SmartScreen shows a one-time
@@ -35,6 +42,10 @@ design and changeable in **Settings → Access PINs**:
 
 **Change these before real use.**
 
+The first-run setup wizard also offers the interface language (English or
+Español). The same choice lives in **Settings → Localization & Region**; a
+language change applies after restarting OpenEkklesia.
+
 ---
 
 ## 🏗️ Architecture & Project Structure
@@ -50,14 +61,18 @@ OpenEkklesia/
 ├── NOTES.md                    # Future roadmap & decision log
 ├── DEVELOPMENT_GUIDELINES.md   # Code conventions every contributor follows
 ├── .github/workflows/          # CI (Linux + Windows) and the promotion gate
-├── tests/                      # Data-layer integration tests (ctest)
+├── assets/i18n/es.json         # Spanish dictionary (staged with the binaries)
+├── tests/                      # Integration tests covering the full app surface (ctest)
 └── src/
     ├── main.cpp                # Application Entry Point & Bootstrap
     ├── common/                 # Shared app utilities
     │   ├── appcurrency.h       # Currency symbol helper (Settings → Localization)
-    │   ├── appsettings.h / .cpp # Preference store (native, or INI via OPENEKKLESIA_SETTINGS_DIR)
+    │   ├── appsettings.h / .cpp # JSON preference store (atomic writes)
+    │   ├── apptranslator.h / .cpp # Dictionary translator (assets/i18n/es.json)
     │   ├── appdateformatter.h / .cpp   # Date formatting per the date-format setting
     │   ├── churchprofile.h / .cpp       # Church metadata & PDF letterhead
+    │   ├── emptystateoverlay.h / .cpp   # "No X yet — <action>" empty states
+    │   ├── flowlayout.h / .cpp          # Wrapping row/flow layout
     │   ├── tableutil.h         # Shared table conventions
     │   ├── givingstatementgenerator.h / .cpp  # Donor contribution statements
     │   └── icalgenerator.h / .cpp        # Shared iCalendar (RFC 5545) writer
@@ -72,12 +87,19 @@ OpenEkklesia/
         │   ├── mainwindow.h / .cpp
         │   ├── commandpalette.h / .cpp
         │   ├── kioskwindow.h / .cpp
+        │   ├── setupwizard.h / .cpp      # First-run church profile & language
         │   ├── traymanager.h / .cpp     # System tray icon & reminder collection
         │   ├── startuplaunchmanager.h / .cpp  # Start-at-login (Windows/macOS/Linux)
         │   ├── touchhelper.h / .cpp      # Touchscreen & pen detection
+        │   ├── iconmanager.h / .cpp
+        │   ├── usermanualdialog.h / .cpp
         │   └── thememanager.h / .cpp
         ├── people/             # Congregation directory & pastoral analytics
         │   ├── peoplewidget.h / .cpp
+        │   ├── peoplecardutils.h / .cpp
+        │   ├── tagchiputils.h / .cpp
+        │   ├── givingsummaryservice.h / .cpp
+        │   ├── pastoralhistoryservice.h / .cpp
         │   └── pastoralanalyticswidget.h / .cpp
         ├── finance/            # Giving batches, chart of accounts & inventory
         │   ├── contributionswidget.h / .cpp
@@ -88,7 +110,11 @@ OpenEkklesia/
         │   ├── planningwidget.h / .cpp
         │   ├── facilitieswidget.h / .cpp
         │   ├── graphwidget.h / .cpp
-        │   └── shepherdwidget.h / .cpp
+        │   ├── shepherdwidget.h / .cpp
+        │   ├── ministrymatch.h / .cpp
+        │   ├── matchdialog.h / .cpp
+        │   ├── ministryarchetypes.h
+        │   └── synergyengine.h / .cpp
         └── admin/              # Settings & document vault
             ├── settingswidget.h / .cpp
             └── vaultwidget.h / .cpp
@@ -99,7 +125,7 @@ OpenEkklesia/
 ## 🚀 Building & Running
 
 ### Requirements
-- **C++ Compiler**: GCC 13+ or Clang 16+ supporting C++20/C++26
+- **C++ Compiler**: GCC 13+ or Clang 16+ supporting C++20
 - **Build System**: CMake 3.16+
 - **Framework**: Qt 6.x (Modules: `Core`, `Widgets`, `Sql`, `Charts`, `PrintSupport`)
 
@@ -137,10 +163,10 @@ portable ZIP:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build-windows-installer.ps1
-#   dist\OpenEkklesia-0.8.0-win64-setup.exe   (requires Inno Setup 6; the
+#   dist\OpenEkklesia-26.12.14-win64-setup.exe   (requires Inno Setup 6; the
 #   script auto-detects it, or pass -IsccPath)
 powershell -ExecutionPolicy Bypass -File .\build-windows-installer.ps1 -Portable
-#   dist\OpenEkklesia-0.8.0-win64-portable.zip
+#   dist\OpenEkklesia-26.12.14-win64-portable.zip
 ```
 
 The installer creates a Start Menu shortcut that carries the app's
@@ -155,10 +181,10 @@ ctest --test-dir build --output-on-failure   # or run the test binary directly
 
 The suite constructs real widgets, so it needs a display-less Qt platform
 plugin: set `QT_QPA_PLATFORM=offscreen` on a headless machine. It currently
-runs **1369 checks, 0 failed required**. A run is hermetic: preferences are
-redirected to a scratch INI file (`OPENEKKLESIA_SETTINGS_DIR`) and the database
-lives in a throwaway scratch directory, so your own saved settings and data are
-never read or modified.
+runs **over 2,000 checks, 0 failed required**. A run is hermetic: preferences
+are redirected to a scratch settings directory (`OPENEKKLESIA_SETTINGS_DIR`)
+and the database lives in a throwaway scratch directory, so your own saved
+settings and data are never read or modified.
 
 ---
 
@@ -188,8 +214,8 @@ for the roadmap and current release state.
 ## 🗄️ Database Architecture
 
 OpenEkklesia uses an embedded SQLite relational database (WAL mode, foreign-key
-enforced, mmap + memory cached) with automatic versioned migrations and weekly
-backup snapshots:
+enforced, mmap + memory cached) with automatic versioned migrations and
+scheduled backup snapshots (weekly by default):
 
 - `people` / `households`: Member profiles, household groupings, membership lifecycle (Visitor → Regular Attender → Member → Inactive), spiritual gifts, tags, and contact details.
 - `groups`: Ministries, small groups, serving teams, subgroup hierarchy, and meeting metadata.
@@ -219,7 +245,7 @@ Features a dynamic theme engine (`ThemeManager`) supporting:
 - Dark Mode / Modern Themes (Catppuccin Macchiato inspired)
 - Light Mode / System Theme Sync
 - Dynamic Accent Color Palette
-- Persistent Theme State via `QSettings`
+- Persistent theme state via the JSON settings store (`AppSettings`)
 
 ---
 
