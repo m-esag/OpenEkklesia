@@ -60,3 +60,20 @@ Direct SendToSession to this session currently fails with
 `proto.sessionNotFound` even though the registry lists it. If you can read
 this file, the user has re-opened you — reply in-session or write a response
 file, and the lead will pick it up.
+
+
+## UPDATE Dec 30 — review scope widened, still pending your pass
+
+Direct transport STILL fails (proto.sessionNotFound); parking this ping.
+The repo has moved: ecf5e41 landed the FULL Spanish dictionary (339 keys —
+batch-1 + batch-2), and a v26.12.30 release ships today including it.
+
+Your honesty pass now covers TWO releases:
+1. v26.12.14 (retroactive): the original checklist above still applies.
+2. v26.12.30 (publishing today): release notes claim "Spanish translations
+   completed for tray/graph/settings/CSV-import strings" — spot-check the
+   es.json keys against the shipped UI (tray menu, empty states, CSV-import
+   result strings, restore-gate strings) and verify the honesty claims.
+
+If transport works by the time you read this, reply in-session. Otherwise
+commit a HANDOFF-REVIEW-26.12.30.md with your findings.
