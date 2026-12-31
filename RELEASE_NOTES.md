@@ -62,7 +62,29 @@ GitHub pre-release flag.
 
 ---
 
-# Release Notes — OpenEkklesia v0.8.8
+# Release Notes — OpenEkklesia 26.12.30
+
+**Tag:** `v26.12.30`
+**Date:** 2026-12-30
+**Status:** Pre-release. Spanish translations completed for all interface
+areas added since 26.12.14.
+
+## What's new since 26.12.14
+
+### Spanish translations completed
+- The full interface is now covered in Spanish: tray menu and digest,
+  restore-gate and CSV-import dialogs, Planning Center cap messages,
+  empty-state guidance across all modules, and the Connection Graph's new
+  View/Tools dropdowns. 339-key dictionary (formal usted register),
+  validated by the suite's placeholder-parity test.
+
+### Maintenance
+- Handoff/coordination documents added for the multi-session workflow
+  (HANDOFF-v26.12.14.md); no runtime changes beyond the dictionary.
+
+---
+
+# Release Notes — OpenEkklesia 26.12.14
 
 **Tag:** `v0.8.8`
 **Date:** 2026-11-10

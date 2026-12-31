@@ -30,7 +30,7 @@
 #ifndef MyAppVersion
   ; Fallback for direct ISCC runs; the pipeline always passes the version
   ; parsed from CMakeLists.txt via /DMyAppVersion.
-  #define MyAppVersion "26.12.14"
+  #define MyAppVersion "26.12.30"
 #endif
 #ifndef MyAppPublisher
   #define MyAppPublisher "OpenEkklesia"
