@@ -180,6 +180,11 @@ private:
     void updateDocumentsSection(int personId);
     void updatePathwayUI();
     void setDirty(bool dirty);
+    // Inline identity-form validation: marks/clears a red error border via
+    // the errorState dynamic property and returns whether the field is ok.
+    // Phone must be 7+ digits when non-empty; names may not BOTH be empty.
+    void setFieldError(QLineEdit* edit, bool error);
+    bool validateIdentityFields(bool reportInFooter);
     // User-initiated filter changes reload the roster model, which clears the
     // bound selection; never let that silently discard typed profile edits.
     // Returns false when the user cancels (caller restores the filter widgets).

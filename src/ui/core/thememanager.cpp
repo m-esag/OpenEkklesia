@@ -1060,6 +1060,11 @@ QMainWindow, QDialog { background-color: var(--bg-base); color: var(--text-prima
 QWidget#mainContent { background-color: var(--bg-base); }
 QWidget { color: var(--text-primary); font-size: var(--font-size); }
 QLabel { color: var(--text-primary); font-size: var(--font-size); }
+/* Inline form validation: a field carrying the errorState property shows a
+   danger border until corrected. Fields set this dynamically and re-polish. */
+QLineEdit[errorState="true"] {
+  border: 1px solid var(--accent-danger); background-color: var(--bg-input);
+}
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QTextEdit, QPlainTextEdit {
   background-color: var(--bg-input); border: 1px solid var(--border-color); border-radius: var(--radius-md); color: var(--text-primary); padding: 6px 10px; font-size: var(--font-size);
 }

@@ -38,6 +38,7 @@
 #include <QTimer>
 #include <QRadioButton>
 #include <QCheckBox>
+#include <QStyle>
 #include <QSet>
 #include <QPainter>
 #include <QPainterPath>
@@ -700,11 +701,11 @@ void PeopleWidget::setupUI() {
     QRegularExpression rxEmail("^[\\w\\.+-]+@[\\w\\.-]+\\.\\w+$");
     m_emailEdit->setValidator(new QRegularExpressionValidator(rxEmail, this));
 
-    connect(m_firstNameEdit, &QLineEdit::textChanged, this, [this]() { setDirty(true); });
-    connect(m_lastNameEdit, &QLineEdit::textChanged, this, [this]() { setDirty(true); });
+    connect(m_firstNameEdit, &QLineEdit::textChanged, this, [this]() { setDirty(true); validateIdentityFields(false); });
+    connect(m_lastNameEdit, &QLineEdit::textChanged, this, [this]() { setDirty(true); validateIdentityFields(false); });
     connect(m_genderCombo, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [this]() { setDirty(true); });
     connect(m_birthDateEdit, &QDateEdit::dateChanged, this, [this]() { setDirty(true); });
-    connect(m_phoneEdit, &QLineEdit::textChanged, this, [this]() { setDirty(true); });
+    connect(m_phoneEdit, &QLineEdit::textChanged, this, [this]() { setDirty(true); validateIdentityFields(false); });
     connect(m_emailEdit, &QLineEdit::textChanged, this, [this]() { setDirty(true); });
 
     formIdent->addRow("First Name:", m_firstNameEdit);
@@ -1816,6 +1817,52 @@ void PeopleWidget::refreshTagCompleter() {
     m_tagInputField->setCompleter(m_tagCompleter);
 }
 
+void PeopleWidget::setFieldError(QLineEdit* edit, bool error) {
+    if (!edit) return;
+    if (edit->property("errorState").toBool() == error) return;
+    edit->setProperty("errorState", error);
+    edit->style()->unpolish(edit);
+    edit->style()->polish(edit);
+}
+
+// Inline identity-form validation. reportInFooter=false: mark/clear the red
+// borders only (live typing). true: also put the first problem in the footer
+// indicator and return false so onSaveProfile can bail without a modal.
+// Email format is already input-gated by a QRegularExpressionValidator.
+bool PeopleWidget::validateIdentityFields(bool reportInFooter) {
+    if (m_currentPersonId <= 0) {
+        setFieldError(m_firstNameEdit, false);
+        setFieldError(m_lastNameEdit, false);
+        setFieldError(m_phoneEdit, false);
+        return true;
+    }
+    const QString fn = m_firstNameEdit->text().trimmed();
+    const QString ln = m_lastNameEdit->text().trimmed();
+    const QString phone = m_phoneEdit->text().trimmed();
+
+    const bool nameMissing = fn.isEmpty() && ln.isEmpty();
+    setFieldError(m_firstNameEdit, nameMissing);
+    setFieldError(m_lastNameEdit, nameMissing);
+
+    QString phoneDigits;
+    for (const QChar& c : phone)
+        if (c.isDigit()) phoneDigits += c;
+    const bool phoneBad = !phone.isEmpty() && phoneDigits.size() < 7;
+    setFieldError(m_phoneEdit, phoneBad);
+
+    if (!reportInFooter || (!nameMissing && !phoneBad))
+        return !(nameMissing || phoneBad);
+
+    QStringList problems;
+    if (nameMissing) problems << "A first or last name is required.";
+    if (phoneBad) problems << "Phone needs at least 7 digits.";
+    if (m_lblDirtyIndicator) {
+        m_lblDirtyIndicator->setText(QString("● ") + problems.join(" "));
+        m_lblDirtyIndicator->setVisible(true);
+    }
+    return false;
+}
+
 void PeopleWidget::setDirty(bool dirty) {
     // No profile selected = nothing to save. Field-change signals can fire
     // with the empty-state form visible; entering the dirty state then made
@@ -2769,6 +2816,9 @@ void PeopleWidget::onSaveProfile() {
         QMessageBox::warning(this, "No Selection", "Please select a person profile from the roster list first.");
         return;
     }
+
+    if (!validateIdentityFields(true))
+        return; // problems are marked inline on the fields + footer
 
     QString fn = m_firstNameEdit->text().trimmed();
     QString ln = m_lastNameEdit->text().trimmed();
